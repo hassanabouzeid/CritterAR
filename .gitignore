@@ -1,0 +1,28 @@
+# Unity generated
+CritterAR-Unity/[Ll]ibrary/
+CritterAR-Unity/[Tt]emp/
+CritterAR-Unity/[Oo]bj/
+CritterAR-Unity/[Ll]ogs/
+CritterAR-Unity/[Uu]ser[Ss]ettings/
+CritterAR-Unity/[Mm]emoryCaptures/
+CritterAR-Unity/[Bb]uild/
+*.csproj
+*.sln
+.vs/
+.vscode/
+.idea/
+
+# Xcode exports
+Builds/
+
+# Signing and secrets
+*.p12
+*.mobileprovision
+*.env
+
+# Blender autosaves
+*.blend1
+*.blend2
+
+# OS
+.DS_Store
