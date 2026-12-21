@@ -1,0 +1,15 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!1045 &1
+EditorBuildSettings:
+  m_ObjectHideFlags: 0
+  serializedVersion: 2
+  m_Scenes:
+  - enabled: 1
+    path: Assets/CritterAR/Scenes/Game.unity
+    guid: c8db60a076c34490cbd97e4ae1d89d1d
+  m_configObjects:
+    UnityEditor.XR.ARKit.ARKitSettings: {fileID: 11400000, guid: 1c6790d845206413a8f5fe4a3c30e74a, type: 2}
+    com.unity.xr.arfoundation.simulation_settings: {fileID: 11400000, guid: 30e11d01e6f654c0b8ed1fe66dbfc90f, type: 2}
+    com.unity.xr.management.loader_settings: {fileID: 11400000, guid: 2d0d786f9bce646289106049e6d0dd56, type: 2}
+  m_UseUCBPForAssetBundles: 0
