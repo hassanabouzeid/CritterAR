@@ -12,8 +12,10 @@ can replace it later without touching gameplay code.
 
 ## Status
 
-- **v0.1 scaffold.** Placement, movement physics, ledge climbing, touch/gamepad controls and the
-  LiDAR environment are written. Placeholder creature is built from primitives. Not yet tested on device.
+- **v0.1** ran on iPhone 17 Pro on the first build (21 Dec 2026).
+- **v0.2 (beta test):** scan overlay hidden by default (fixes the green overlay / flicker), steadier
+  occlusion, portrait + landscape, Photo button (saves to Photos), finer LiDAR mesh and ground feel
+  (Sprout tilts with the surface and reacts to small bumps such as a rug edge).
 
 ## Stack
 
@@ -61,7 +63,9 @@ Builds/                             Xcode exports (not committed)
 | Spin | SPIN | X / Square | E |
 | Climb | Push into a ledge, or jump at a higher one | | |
 | Move Sprout elsewhere | Re-place, then tap a surface | | |
-| Show/hide the scanned surfaces | Scan | | |
+| Show/hide the scanned surfaces (debug) | Scan | | |
+| Take a photo (saved to Photos, HUD hidden) | Photo | | |
+| Rescan after the room changed (door opened, chair moved) | Refresh | | |
 
 ## Known issues and workarounds
 

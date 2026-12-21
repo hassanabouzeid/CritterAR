@@ -25,12 +25,23 @@ namespace CritterAR.Character
         public float squashRecover = 10f;
         public float spinDuration = 0.5f;
 
+        [Header("Ground feel")]
+        [Tooltip("How far the body tilts to follow sloped or uneven ground.")]
+        [Range(0f, 40f)] public float maxGroundTilt = 25f;
+        public float tiltFollow = 10f;
+        [Tooltip("Extra hop/squash when walking over a bump, scaled by the bump height.")]
+        public float bumpResponse = 6f;
+        public float bumpCooldown = 0.12f;
+
         private CritterMotor _motor;
         private Vector3 _baseScale;
         private Vector3 _basePos;
         private float _squash;      // >0 squash, <0 stretch
         private float _bobPhase;
         private float _spinTime = -1f;
+        private Quaternion _tilt = Quaternion.identity;
+        private float _bumpLift;        // extra visual lift from a bump, decays quickly
+        private float _lastBumpTime = -10f;
         private readonly HashSet<int> _params = new();
 
         private static readonly int SpeedId = Animator.StringToHash("Speed");
@@ -56,6 +67,7 @@ namespace CritterAR.Character
             _motor.Landed += () => { _squash = 0.3f; Trigger(LandId); };
             _motor.Climbed += () => { _squash = -0.15f; Trigger(ClimbId); };
             _motor.ActionPerformed += () => { _spinTime = 0f; Trigger(ActionId); };
+            _motor.Bumped += OnBumped;
         }
 
         private void Update()
@@ -103,9 +115,36 @@ namespace CritterAR.Character
                 if (k >= 1f) _spinTime = -1f;
             }
 
+            // Follow the ground: tilt the body to the surface normal (in the creature's local space).
+            Vector3 n = transform.InverseTransformDirection(_motor.GroundNormal);
+            Quaternion targetTilt = Quaternion.FromToRotation(Vector3.up, n);
+            float angle = Quaternion.Angle(Quaternion.identity, targetTilt);
+            if (angle > maxGroundTilt) targetTilt = Quaternion.Slerp(Quaternion.identity, targetTilt, maxGroundTilt / angle);
+            _tilt = Quaternion.Slerp(_tilt, targetTilt, dt * tiltFollow);
+
+            _bumpLift = Mathf.Lerp(_bumpLift, 0f, dt * 12f);
+
             visual.localScale = scale;
-            visual.localPosition = _basePos + Vector3.up * bob;
-            visual.localRotation = spin * lean;
+            visual.localPosition = _basePos + Vector3.up * (bob + _bumpLift);
+            visual.localRotation = _tilt * spin * lean;
+        }
+
+        private void OnBumped(float dy)
+        {
+            if (Time.time - _lastBumpTime < bumpCooldown) return;
+            _lastBumpTime = Time.time;
+            float k = Mathf.Clamp(Mathf.Abs(dy) * bumpResponse, 0f, 0.35f);
+            if (dy > 0f)
+            {
+                // Stepping up onto something (a rug): a little hop then a squash.
+                _bumpLift += k * 0.4f;
+                _squash = Mathf.Max(_squash, k * 0.6f);
+            }
+            else
+            {
+                // Dropping off a small edge: a quick stretch.
+                _squash = Mathf.Min(_squash, -k * 0.5f);
+            }
         }
 
         private void Trigger(int id)

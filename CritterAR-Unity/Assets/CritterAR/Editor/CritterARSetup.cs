@@ -11,6 +11,7 @@ using CritterAR.AR;
 using CritterAR.Character;
 using CritterAR.Controls;
 using CritterAR.Game;
+using CritterAR.UI;
 using Unity.XR.CoreUtils;
 using UnityEditor;
 using UnityEditor.Build;
@@ -49,8 +50,15 @@ namespace CritterAR.EditorTools
             PlayerSettings.iOS.targetOSVersionString = "15.0";
             PlayerSettings.SetArchitecture(NamedBuildTarget.iOS, 1); // ARM64
             PlayerSettings.iOS.appleEnableAutomaticSigning = true;
-            PlayerSettings.defaultInterfaceOrientation = UIOrientation.Portrait;
-            log.AppendLine($"Player: {BundleId}, iOS 15+, ARM64, portrait, automatic signing.");
+            PlayerSettings.iOS.appleDeveloperTeamID = "R6U4638K62"; // Personal Team: no re-selecting in Xcode after each export
+            PlayerSettings.defaultInterfaceOrientation = UIOrientation.AutoRotation;
+            PlayerSettings.allowedAutorotateToPortrait = true;
+            PlayerSettings.allowedAutorotateToPortraitUpsideDown = false;
+            PlayerSettings.allowedAutorotateToLandscapeLeft = true;
+            PlayerSettings.allowedAutorotateToLandscapeRight = true;
+            PlayerSettings.bundleVersion = "0.2.0";
+            PlayerSettings.iOS.buildNumber = "2";
+            log.AppendLine($"Player: {BundleId} v0.2.0, iOS 15+, ARM64, portrait + landscape, automatic signing.");
 
             if (SetActiveInputHandlerBoth())
                 log.AppendLine("Input handling set to 'Both' (accept the restart prompt).");
@@ -129,7 +137,9 @@ namespace CritterAR.EditorTools
             originGo.AddComponent<WorldScale>();
             var planeManager = GetOrAdd<ARPlaneManager>(originGo);
             planeManager.planePrefab = planePrefab;
-            planeManager.requestedDetectionMode = PlaneDetectionMode.Horizontal | PlaneDetectionMode.Vertical;
+            // Horizontal only: ARKit keeps vertical planes after the real object moves (an opened door stays a wall).
+            // Walls and doors come from the LiDAR mesh instead, which can be refreshed.
+            planeManager.requestedDetectionMode = PlaneDetectionMode.Horizontal;
             var raycastManager = GetOrAdd<ARRaycastManager>(originGo);
 
             // LiDAR scene mesh: ARMeshManager must be a child of the XR Origin with an identity transform.
@@ -137,7 +147,7 @@ namespace CritterAR.EditorTools
             meshingGo.transform.SetParent(originGo.transform, false);
             var meshManager = meshingGo.AddComponent<ARMeshManager>();
             meshManager.meshPrefab = meshPrefab.GetComponent<MeshFilter>();
-            meshManager.density = 0.5f;
+            meshManager.density = 1.0f; // finest LiDAR detail: rugs, cables, book edges
             meshManager.normals = true;
 
             // Real objects hide the creature when it walks behind them (LiDAR depth).
@@ -146,7 +156,8 @@ namespace CritterAR.EditorTools
             // 200 units = 25 m real at scale 8; the default 20 would clip at 2.5 m.
             cam.farClipPlane = 200f;
             var occlusion = GetOrAdd<AROcclusionManager>(cam.gameObject);
-            occlusion.requestedEnvironmentDepthMode = EnvironmentDepthMode.Fastest;
+            occlusion.requestedEnvironmentDepthMode = EnvironmentDepthMode.Medium;
+            occlusion.environmentDepthTemporalSmoothingRequested = true; // steadier occlusion edges
             occlusion.requestedOcclusionPreferenceMode = OcclusionPreferenceMode.PreferEnvironmentOcclusion;
 
             var lightGo = new GameObject("Directional Light");
@@ -175,8 +186,9 @@ namespace CritterAR.EditorTools
             environment.meshManager = meshManager;
 
             // ---- UI
-            var ui = BuildUI(out Text hint, out GameObject playControls, out Button replace, out Button scan,
-                             out VirtualJoystick joystick, out HoldButton jump, out HoldButton run, out HoldButton action);
+            var ui = BuildUI(out Text hint, out GameObject playControls, out Button replace, out Button scan, out Button photo, out Button refresh,
+                             out VirtualJoystick joystick, out HoldButton jump, out HoldButton run, out HoldButton action,
+                             out Image flash);
 
             var gameGo = new GameObject("Game");
             var input = gameGo.AddComponent<CritterInputHub>();
@@ -186,6 +198,10 @@ namespace CritterAR.EditorTools
             input.runButton = run;
             input.actionButton = action;
 
+            var shot = gameGo.AddComponent<ScreenshotCapture>();
+            shot.hud = ui.GetComponent<Canvas>();
+            shot.flash = flash;
+
             var game = gameGo.AddComponent<GameController>();
             game.placement = placement;
             game.environment = environment;
@@ -194,6 +210,9 @@ namespace CritterAR.EditorTools
             game.playControls = playControls;
             game.replaceButton = replace;
             game.scanToggleButton = scan;
+            game.photoButton = photo;
+            game.refreshButton = refresh;
+            game.screenshot = shot;
 
             EditorSceneManager.SaveScene(scene, ScenePath);
             EditorBuildSettings.scenes = new[] { new EditorBuildSettingsScene(ScenePath, true) };
@@ -267,9 +286,11 @@ namespace CritterAR.EditorTools
             var go = new GameObject("AR Plane");
             go.AddComponent<ARPlane>();
             go.AddComponent<MeshFilter>();
-            go.AddComponent<MeshRenderer>().sharedMaterial = mat;
+            var mr = go.AddComponent<MeshRenderer>();
+            mr.sharedMaterial = mat;
+            mr.enabled = false;                        // hidden unless the Scan overlay is on
             go.AddComponent<MeshCollider>();           // the creature stands on this
-            go.AddComponent<ARPlaneMeshVisualizer>();  // keeps mesh + collider in sync with the plane
+            go.AddComponent<PlaneMeshCollider>();      // keeps mesh + collider in sync with the plane
             var prefab = PrefabUtility.SaveAsPrefabAsset(go, PrefabDir + "/AR Plane.prefab");
             UnityEngine.Object.DestroyImmediate(go);
             return prefab;
@@ -279,7 +300,9 @@ namespace CritterAR.EditorTools
         {
             var go = new GameObject("AR Mesh Chunk");
             go.AddComponent<MeshFilter>();
-            go.AddComponent<MeshRenderer>().sharedMaterial = mat;
+            var mr = go.AddComponent<MeshRenderer>();
+            mr.sharedMaterial = mat;
+            mr.enabled = false;                        // hidden unless the Scan overlay is on
             go.AddComponent<MeshCollider>();           // real objects become climbable
             var prefab = PrefabUtility.SaveAsPrefabAsset(go, PrefabDir + "/AR Mesh Chunk.prefab");
             UnityEngine.Object.DestroyImmediate(go);
@@ -288,8 +311,9 @@ namespace CritterAR.EditorTools
 
         // ------------------------------------------------------------------ UI
 
-        private static GameObject BuildUI(out Text hint, out GameObject playControls, out Button replace, out Button scan,
-                                          out VirtualJoystick joystick, out HoldButton jump, out HoldButton run, out HoldButton action)
+        private static GameObject BuildUI(out Text hint, out GameObject playControls, out Button replace, out Button scan, out Button photo, out Button refresh,
+                                          out VirtualJoystick joystick, out HoldButton jump, out HoldButton run, out HoldButton action,
+                                          out Image flash)
         {
             var es = new GameObject("EventSystem", typeof(EventSystem), typeof(InputSystemUIInputModule));
 
@@ -301,13 +325,21 @@ namespace CritterAR.EditorTools
             scaler.referenceResolution = new Vector2(1170, 2532);
             scaler.matchWidthOrHeight = 0.5f;
 
+            // Everything sits inside a safe-area root (Dynamic Island / home indicator move in landscape).
+            var safeGo = new GameObject("SafeArea", typeof(RectTransform));
+            safeGo.transform.SetParent(canvasGo.transform, false);
+            var safe = (RectTransform)safeGo.transform;
+            safe.anchorMin = Vector2.zero; safe.anchorMax = Vector2.one; safe.offsetMin = Vector2.zero; safe.offsetMax = Vector2.zero;
+            canvasGo.AddComponent<ResponsiveCanvas>().safeArea = safe;
+            var uiRoot = safeGo.transform;
+
             var font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
             var knob = AssetDatabase.GetBuiltinExtraResource<Sprite>("UI/Skin/Knob.psd");
             var rounded = AssetDatabase.GetBuiltinExtraResource<Sprite>("UI/Skin/UISprite.psd");
 
             // Hint text (top)
             var hintGo = new GameObject("Hint", typeof(RectTransform), typeof(Text), typeof(Shadow));
-            hintGo.transform.SetParent(canvasGo.transform, false);
+            hintGo.transform.SetParent(uiRoot, false);
             var hr = (RectTransform)hintGo.transform;
             hr.anchorMin = new Vector2(0f, 1f); hr.anchorMax = new Vector2(1f, 1f); hr.pivot = new Vector2(0.5f, 1f);
             hr.anchoredPosition = new Vector2(0f, -220f); hr.sizeDelta = new Vector2(-120f, 200f);
@@ -316,12 +348,30 @@ namespace CritterAR.EditorTools
             hint.raycastTarget = false;
 
             // Top-right utility buttons
-            replace = MakeButton(canvasGo.transform, "Re-place", font, rounded, new Vector2(1f, 1f), new Vector2(-190f, -110f), new Vector2(300f, 110f));
-            scan = MakeButton(canvasGo.transform, "Scan", font, rounded, new Vector2(1f, 1f), new Vector2(-190f, -240f), new Vector2(300f, 110f));
+            replace = MakeButton(uiRoot, "Re-place", font, rounded, new Vector2(1f, 1f), new Vector2(-190f, -110f), new Vector2(300f, 110f));
+            scan = MakeButton(uiRoot, "Scan", font, rounded, new Vector2(1f, 1f), new Vector2(-190f, -240f), new Vector2(300f, 110f));
+            refresh = MakeButton(uiRoot, "Refresh", font, rounded, new Vector2(1f, 1f), new Vector2(-190f, -370f), new Vector2(300f, 110f));
+
+            // Photo button (top-left)
+            photo = MakeButton(uiRoot, "Photo", font, rounded, new Vector2(0f, 1f), new Vector2(190f, -110f), new Vector2(300f, 110f));
+
+            // Flash overlay on its own canvas, so it still shows while the HUD is hidden for the capture.
+            var flashCanvasGo = new GameObject("Flash", typeof(Canvas));
+            var flashCanvas = flashCanvasGo.GetComponent<Canvas>();
+            flashCanvas.renderMode = RenderMode.ScreenSpaceOverlay;
+            flashCanvas.sortingOrder = 100;
+            var flashGo = new GameObject("FlashImage", typeof(RectTransform), typeof(Image));
+            flashGo.transform.SetParent(flashCanvasGo.transform, false);
+            var fr = (RectTransform)flashGo.transform;
+            fr.anchorMin = Vector2.zero; fr.anchorMax = Vector2.one; fr.offsetMin = Vector2.zero; fr.offsetMax = Vector2.zero;
+            flash = flashGo.GetComponent<Image>();
+            flash.color = new Color(1f, 1f, 1f, 0f);
+            flash.raycastTarget = false;
+            flashGo.SetActive(false);
 
             // Play controls container (hidden until the creature is placed)
             playControls = new GameObject("PlayControls", typeof(RectTransform));
-            playControls.transform.SetParent(canvasGo.transform, false);
+            playControls.transform.SetParent(uiRoot, false);
             var pr = (RectTransform)playControls.transform;
             pr.anchorMin = Vector2.zero; pr.anchorMax = Vector2.one; pr.offsetMin = Vector2.zero; pr.offsetMax = Vector2.zero;
 

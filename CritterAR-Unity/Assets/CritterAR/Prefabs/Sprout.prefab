@@ -266,6 +266,7 @@ MonoBehaviour:
   environmentMask:
     serializedVersion: 2
     m_Bits: 4294967291
+  bumpThreshold: 0.012
   fallResetDistance: 25
 --- !u!114 &1391550346803466760
 MonoBehaviour:
@@ -286,6 +287,10 @@ MonoBehaviour:
   leanDegrees: 12
   squashRecover: 10
   spinDuration: 0.5
+  maxGroundTilt: 25
+  tiltFollow: 10
+  bumpResponse: 6
+  bumpCooldown: 0.12
 --- !u!1 &3191973209679485872
 GameObject:
   m_ObjectHideFlags: 0

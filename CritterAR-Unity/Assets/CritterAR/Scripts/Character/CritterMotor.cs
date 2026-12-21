@@ -42,6 +42,10 @@ namespace CritterAR.Character
         [Tooltip("Layers that count as climbable world. The creature itself is on Ignore Raycast.")]
         public LayerMask environmentMask = ~(1 << 2);
 
+        [Header("Ground feel")]
+        [Tooltip("Height change while walking (units) that counts as a bump: carpet edges, cables, rugs.")]
+        public float bumpThreshold = 0.012f;
+
         [Header("Safety")]
         [Tooltip("If the creature falls this far below the last safe spot, it is returned there.")]
         public float fallResetDistance = 25f;
@@ -52,7 +56,11 @@ namespace CritterAR.Character
         public bool IsGrounded { get; private set; }
         public bool IsRunning { get; private set; }
         public bool IsClimbing { get; private set; }
+        /// <summary>Normal of the surface under the creature (Vector3.up when airborne).</summary>
+        public Vector3 GroundNormal { get; private set; } = Vector3.up;
 
+        /// <summary>Raised when walking over a small step: positive = up (onto a rug), negative = down.</summary>
+        public event Action<float> Bumped;
         public event Action Jumped;
         public event Action Landed;
         public event Action Climbed;
@@ -66,6 +74,7 @@ namespace CritterAR.Character
         private float _jumpPressedTime = -10f;
         private Vector3 _lastSafePosition;
         private bool _wasGrounded;
+        private float _frozenUntil = -1f;
 
         private void Awake()
         {
@@ -85,7 +94,7 @@ namespace CritterAR.Character
 
         private void Update()
         {
-            if (IsClimbing || !_cc.enabled) return;
+            if (IsClimbing || !_cc.enabled || Time.time < _frozenUntil) return;
 
             float dt = Time.deltaTime;
             float gravity = Physics.gravity.y; // negative; set by WorldScale
@@ -136,11 +145,42 @@ namespace CritterAR.Character
             }
 
             _velocity.y += gravity * dt;
+            float yBefore = transform.position.y;
+            bool groundedBefore = IsGrounded;
             _cc.Move(_velocity * dt);
+            SenseGround(groundedBefore, yBefore);
 
             // Fell through a gap in the scan: put it back where it last stood.
             if (transform.position.y < _lastSafePosition.y - fallResetDistance)
                 Respawn(_lastSafePosition);
+        }
+
+        /// <summary>
+        /// Reads the surface under the feet: its slope (for tilting the body) and small height changes
+        /// while walking (for the bump reaction). The detail comes from the LiDAR mesh.
+        /// </summary>
+        private void SenseGround(bool groundedBefore, float yBefore)
+        {
+            bool groundedNow = _cc.isGrounded;
+            Vector3 origin = transform.position + Vector3.up * 0.4f;
+            if (groundedNow && Physics.Raycast(origin, Vector3.down, out RaycastHit hit, 0.7f, environmentMask, QueryTriggerInteraction.Ignore))
+                GroundNormal = hit.normal;
+            else if (!groundedNow)
+                GroundNormal = Vector3.up;
+
+            // Step detection only while walking along the ground (not jumps or falls).
+            if (groundedBefore && groundedNow && HorizontalSpeed > 0.05f)
+            {
+                float dy = transform.position.y - yBefore;
+                if (Mathf.Abs(dy) > bumpThreshold) Bumped?.Invoke(dy);
+            }
+        }
+
+        /// <summary>Holds the creature still (no gravity, no movement) for a moment, e.g. while the scan rebuilds.</summary>
+        public void Freeze(float seconds)
+        {
+            _frozenUntil = Time.time + seconds;
+            _velocity = Vector3.zero;
         }
 
         public void Respawn(Vector3 position)
