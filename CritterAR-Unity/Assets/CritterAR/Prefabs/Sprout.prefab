@@ -257,6 +257,7 @@ MonoBehaviour:
   acceleration: 14
   airControl: 0.55
   turnSpeedDegrees: 720
+  gravityScale: 1
   jumpHeight: 1.3
   coyoteTime: 0.12
   jumpBuffer: 0.15

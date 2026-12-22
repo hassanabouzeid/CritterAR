@@ -26,6 +26,10 @@ namespace CritterAR.Character
         [Range(0f, 1f)] public float airControl = 0.55f;
         public float turnSpeedDegrees = 720f;
 
+        [Header("Weight")]
+        [Tooltip("Multiplies gravity for this character: >1 feels heavier (Bulkbot), 1 = normal (Sprout).")]
+        public float gravityScale = 1f;
+
         [Header("Jumping")]
         public float jumpHeight = 1.3f;
         [Tooltip("Grace period after leaving a ledge during which a jump still works.")]
@@ -58,6 +62,9 @@ namespace CritterAR.Character
         public bool IsClimbing { get; private set; }
         /// <summary>Normal of the surface under the creature (Vector3.up when airborne).</summary>
         public Vector3 GroundNormal { get; private set; } = Vector3.up;
+        /// <summary>Scales walk/run speed, e.g. 0.5 while shielding.</summary>
+        public float SpeedMultiplier { get; set; } = 1f;
+        public bool IsDashing => Time.time < _dashUntil;
 
         /// <summary>Raised when walking over a small step: positive = up (onto a rug), negative = down.</summary>
         public event Action<float> Bumped;
@@ -75,6 +82,8 @@ namespace CritterAR.Character
         private Vector3 _lastSafePosition;
         private bool _wasGrounded;
         private float _frozenUntil = -1f;
+        private float _dashUntil = -1f;
+        private Vector3 _dashVelocity;
 
         private void Awake()
         {
@@ -97,7 +106,7 @@ namespace CritterAR.Character
             if (IsClimbing || !_cc.enabled || Time.time < _frozenUntil) return;
 
             float dt = Time.deltaTime;
-            float gravity = Physics.gravity.y; // negative; set by WorldScale
+            float gravity = Physics.gravity.y * gravityScale; // negative; base value set by WorldScale
 
             IsGrounded = _cc.isGrounded;
             if (IsGrounded)
@@ -110,11 +119,11 @@ namespace CritterAR.Character
             _wasGrounded = IsGrounded;
 
             // Horizontal velocity: accelerate toward target, reduced control in the air.
-            float speed = IsRunning ? runSpeed : walkSpeed;
+            float speed = (IsRunning ? runSpeed : walkSpeed) * SpeedMultiplier;
             Vector3 target = _moveInput * speed;
             Vector3 horizontal = new Vector3(_velocity.x, 0f, _velocity.z);
             float accel = acceleration * (IsGrounded ? 1f : airControl);
-            horizontal = Vector3.MoveTowards(horizontal, target, accel * dt);
+            horizontal = IsDashing ? _dashVelocity : Vector3.MoveTowards(horizontal, target, accel * dt);
             _velocity.x = horizontal.x;
             _velocity.z = horizontal.z;
 
@@ -181,6 +190,23 @@ namespace CritterAR.Character
         {
             _frozenUntil = Time.time + seconds;
             _velocity = Vector3.zero;
+        }
+
+        /// <summary>Short burst of horizontal speed along `direction` (a roll or dash).</summary>
+        public void Dash(Vector3 direction, float speed, float duration)
+        {
+            direction.y = 0f;
+            if (direction.sqrMagnitude < 1e-4f) direction = transform.forward;
+            _dashVelocity = direction.normalized * speed;
+            _dashUntil = Time.time + duration;
+        }
+
+        /// <summary>Drives the character straight down (ground-pound). Only works in the air.</summary>
+        public bool SlamDown(float speed)
+        {
+            if (IsGrounded || IsClimbing) return false;
+            _velocity = new Vector3(_velocity.x * 0.2f, -Mathf.Abs(speed), _velocity.z * 0.2f);
+            return true;
         }
 
         public void Respawn(Vector3 position)
