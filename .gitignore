@@ -26,3 +26,9 @@ Builds/
 
 # OS
 .DS_Store
+
+# Python caches (Blender toolkit)
+__pycache__/
+*.pyc
+# Blender backups
+*.blend1

@@ -57,9 +57,9 @@ namespace CritterAR.EditorTools
             PlayerSettings.allowedAutorotateToPortraitUpsideDown = false;
             PlayerSettings.allowedAutorotateToLandscapeLeft = true;
             PlayerSettings.allowedAutorotateToLandscapeRight = true;
-            PlayerSettings.bundleVersion = "0.4.0";
-            PlayerSettings.iOS.buildNumber = "4";
-            log.AppendLine($"Player: {BundleId} v0.4.0, iOS 15+, ARM64, portrait + landscape, automatic signing.");
+            PlayerSettings.bundleVersion = "0.5.0";
+            PlayerSettings.iOS.buildNumber = "5";
+            log.AppendLine($"Player: {BundleId} v0.5.0, iOS 15+, ARM64, portrait + landscape, automatic signing.");
 
             if (SetActiveInputHandlerBoth())
                 log.AppendLine("Input handling set to 'Both' (accept the restart prompt).");
@@ -105,7 +105,7 @@ namespace CritterAR.EditorTools
         [MenuItem("CritterAR/2. Build Game Scene", priority = 2)]
         public static void BuildGameScene()
         {
-            if (!EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo()) return;
+            if (!Quiet && !EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo()) return;
             foreach (var dir in new[] { MatDir, PrefabDir, Root + "/Scenes" }) Directory.CreateDirectory(dir);
 
             // Materials (saved as assets so the shaders ship in the build).
@@ -341,6 +341,10 @@ namespace CritterAR.EditorTools
             var v = new GameObject("Visual").transform;
             v.SetParent(robot.transform, false);
 
+            var botModel = LoadModel(BulkbotModelPath);
+            if (botModel != null) AttachModel(botModel, v, "Bulkbot Model", Quaternion.identity);
+            else
+            {
             Part(v, PrimitiveType.Sphere, "Body", new Vector3(0f, 0.68f, 0f), new Vector3(1.12f, 1.0f, 1.0f), orange);
             Part(v, PrimitiveType.Sphere, "BellyPlate", new Vector3(0f, 0.6f, 0.36f), new Vector3(0.7f, 0.62f, 0.34f), cream);
             Part(v, PrimitiveType.Sphere, "Visor", new Vector3(0f, 0.98f, 0.34f), new Vector3(0.62f, 0.24f, 0.26f), visor);
@@ -357,6 +361,7 @@ namespace CritterAR.EditorTools
             Part(v, PrimitiveType.Cylinder, "Leg_R", new Vector3(0.26f, 0.14f, 0f), new Vector3(0.22f, 0.12f, 0.22f), dark);
             Part(v, PrimitiveType.Sphere, "Foot_L", new Vector3(-0.26f, 0.06f, 0.07f), new Vector3(0.32f, 0.14f, 0.4f), dark);
             Part(v, PrimitiveType.Sphere, "Foot_R", new Vector3(0.26f, 0.06f, 0.07f), new Vector3(0.32f, 0.14f, 0.4f), dark);
+            } // primitive fallback
 
             var muzzle = new GameObject("Muzzle").transform;
             muzzle.SetParent(v, false);
@@ -402,9 +407,29 @@ namespace CritterAR.EditorTools
             var cv = new GameObject("Visual").transform;
             cv.SetParent(craft.transform, false);
 
+            var fans = new System.Collections.Generic.List<Spinner>();
+            var tugModel = LoadModel(HoverTugModelPath);
+            if (tugModel != null)
+            {
+                var m = AttachModel(tugModel, cv, "Hover-tug Model", Quaternion.identity);
+                // Each rotor ("Fan_0".."Fan_3") gets an upright hub at its centre that the Spinner turns.
+                var rotors = new System.Collections.Generic.List<Transform>();
+                foreach (var t in m.GetComponentsInChildren<Transform>(true))
+                    if (t.name.StartsWith("Fan_")) rotors.Add(t);
+                foreach (var rotor in rotors)
+                {
+                    var hub = new GameObject("FanHub " + rotor.name).transform;
+                    hub.SetParent(cv, false);
+                    hub.position = rotor.position;
+                    hub.rotation = cv.rotation;
+                    rotor.SetParent(hub, true);
+                    fans.Add(hub.gameObject.AddComponent<Spinner>());
+                }
+            }
+            else
+            {
             Part(cv, PrimitiveType.Sphere, "Tub", new Vector3(0f, 0.42f, 0f), new Vector3(1.5f, 0.6f, 1.2f), cream);
             Part(cv, PrimitiveType.Cylinder, "Rim", new Vector3(0f, 0.62f, 0f), new Vector3(1.4f, 0.05f, 1.1f), orange);
-            var fans = new System.Collections.Generic.List<Spinner>();
             foreach (var (x, z) in new[] { (-0.8f, 0.55f), (0.8f, 0.55f), (-0.8f, -0.55f), (0.8f, -0.55f) })
             {
                 Part(cv, PrimitiveType.Cylinder, "FanRing", new Vector3(x, 0.55f, z), new Vector3(0.5f, 0.04f, 0.5f), dark);
@@ -415,6 +440,7 @@ namespace CritterAR.EditorTools
                 Part(hub, PrimitiveType.Cube, "Blade", Vector3.zero, new Vector3(0.07f, 0.02f, 0.44f), orange);
                 fans.Add(hub.gameObject.AddComponent<Spinner>());
             }
+            } // primitive fallback
             var seat = new GameObject("Seat").transform;
             seat.SetParent(cv, false);
             seat.localPosition = new Vector3(0f, 0.35f, 0f);
@@ -460,15 +486,9 @@ namespace CritterAR.EditorTools
             var alongZ = Quaternion.Euler(90f, 0f, 0f); // cylinders are 2 units tall along Y
 
             // Preferred: the Blender model (Art/Blender/BarrelBuster.blend -> Art/Models/BarrelBuster.fbx).
-            var model = LoadRocketModel();
+            var model = LoadModel(RocketModelPath);
             if (model != null)
-            {
-                var m = (GameObject)PrefabUtility.InstantiatePrefab(model);
-                PrefabUtility.UnpackPrefabInstance(m, PrefabUnpackMode.Completely, InteractionMode.AutomatedAction);
-                m.name = "BarrelBuster";
-                m.transform.SetParent(v, false);
-                m.transform.localRotation = Quaternion.Euler(0f, 180f, 0f); // FBX nose comes in along -Z; rockets fly along +Z
-            }
+                AttachModel(model, v, "BarrelBuster", Quaternion.Euler(0f, 180f, 0f)); // this FBX's nose comes in along -Z; rockets fly along +Z
             else
             {
 
@@ -537,33 +557,82 @@ namespace CritterAR.EditorTools
 
         private const string RocketModelPath = Root + "/Art/Models/BarrelBuster.fbx";
 
+        private const string BulkbotModelPath = Root + "/Art/Models/Bulkbot.fbx";
+        private const string HoverTugModelPath = Root + "/Art/Models/HoverTug.fbx";
+        private const string ExplosionModelPath = Root + "/Art/Models/Explosion.fbx";
+
         /// <summary>
-        /// Loads the Blender rocket if it exists, after making sure its importer is set up for a static prop
-        /// that reuses the project's Bulkbot materials (matched by name) instead of the copies in the FBX.
+        /// Loads a Blender model (Art/Blender/*.blend exported to Art/Models/*.fbx) if it exists, after setting
+        /// its importer up as a static prop that reuses the project's materials (matched by name) instead of
+        /// the copies inside the FBX. Returns null when the file is missing, so callers fall back to primitives.
         /// </summary>
-        private static GameObject LoadRocketModel()
+        private static GameObject LoadModel(string path, bool remapMaterials = true)
         {
-            if (AssetImporter.GetAtPath(RocketModelPath) is not ModelImporter mi) return null;
+            if (AssetImporter.GetAtPath(path) is not ModelImporter mi) return null;
             bool dirty = false;
             if (mi.animationType != ModelImporterAnimationType.None) { mi.animationType = ModelImporterAnimationType.None; dirty = true; }
             if (mi.importAnimation) { mi.importAnimation = false; dirty = true; }
             if (mi.isReadable) { mi.isReadable = false; dirty = true; }
+            if (mi.importCameras || mi.importLights) { mi.importCameras = false; mi.importLights = false; dirty = true; }
             if (mi.materialImportMode != ModelImporterMaterialImportMode.ImportStandard) { mi.materialImportMode = ModelImporterMaterialImportMode.ImportStandard; dirty = true; }
             if (dirty) mi.SaveAndReimport();
-            mi.SearchAndRemapMaterials(ModelImporterMaterialName.BasedOnMaterialName, ModelImporterMaterialSearch.Everywhere);
-            mi.SaveAndReimport();
-            return AssetDatabase.LoadAssetAtPath<GameObject>(RocketModelPath);
+            if (remapMaterials)
+            {
+                mi.SearchAndRemapMaterials(ModelImporterMaterialName.BasedOnMaterialName, ModelImporterMaterialSearch.Everywhere);
+                mi.SaveAndReimport();
+            }
+            return AssetDatabase.LoadAssetAtPath<GameObject>(path);
+        }
+
+        /// <summary>Places an unpacked copy of a model under `parent` (the animated "Visual" transform).</summary>
+        private static GameObject AttachModel(GameObject model, Transform parent, string name, Quaternion rotation)
+        {
+            var m = (GameObject)PrefabUtility.InstantiatePrefab(model);
+            PrefabUtility.UnpackPrefabInstance(m, PrefabUnpackMode.Completely, InteractionMode.AutomatedAction);
+            m.name = name;
+            m.transform.SetParent(parent, false);
+            m.transform.localPosition = Vector3.zero;
+            m.transform.localRotation = rotation;
+            foreach (var r in m.GetComponentsInChildren<Renderer>(true))
+            {
+                r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.On;
+                r.receiveShadows = true;
+            }
+            return m;
         }
 
         /// <summary>Fireball + smoke puff + light flash; Explosion.cs animates it and pushes nearby props.</summary>
         private static GameObject BuildExplosionPrefab()
         {
-            var fireMat = MatFx("Explosion_Fire", "Legacy Shaders/Particles/Additive", new Color(1f, 0.55f, 0.15f, 1f));
-            var smokeMat = MatFx("Explosion_Smoke", "Legacy Shaders/Particles/Alpha Blended", new Color(0.35f, 0.33f, 0.32f, 0.8f));
+            // Lit + fading (Standard, Fade mode) so the cartoon puffs get soft shading; the fire also glows.
+            var fireMat = MatFade("Explosion_Fire", new Color(1f, 0.62f, 0.18f, 1f), new Color(1f, 0.42f, 0.08f) * 1.4f);
+            var smokeMat = MatFade("Explosion_Smoke", new Color(0.30f, 0.29f, 0.29f, 0.85f), Color.black);
+            smokeMat.SetFloat("_Glossiness", 0f);   // matte, so it reads as soot rather than white cotton
+
+            var burstMat = MatFx("Explosion_Burst", "Legacy Shaders/Particles/Additive", new Color(1f, 0.92f, 0.55f, 1f));
 
             var root = new GameObject("Explosion");
-            var smoke = Part(root.transform, PrimitiveType.Sphere, "Smoke", Vector3.zero, Vector3.one * 0.3f, smokeMat);
-            var fire = Part(root.transform, PrimitiveType.Sphere, "Fireball", Vector3.zero, Vector3.one * 0.2f, fireMat);
+            Transform smoke, fire, burst = null;
+            var fxModel = LoadModel(ExplosionModelPath, remapMaterials: false);
+            if (fxModel != null)
+            {
+                // Cartoon puffs from Blender, each sized to fit a 1-unit ball like the old spheres.
+                var m = AttachModel(fxModel, root.transform, "Cartoon FX", Quaternion.identity);
+                smoke = m.transform.Find("Smoke");
+                fire = m.transform.Find("Fireball");
+                burst = m.transform.Find("Burst");
+                smoke.GetComponent<Renderer>().sharedMaterial = smokeMat;
+                fire.GetComponent<Renderer>().sharedMaterial = fireMat;
+                burst.GetComponent<Renderer>().sharedMaterial = burstMat;
+                smoke.localScale = Vector3.one * 0.3f;
+                fire.localScale = Vector3.one * 0.2f;
+                burst.localScale = Vector3.one * 0.3f;
+            }
+            else
+            {
+                smoke = Part(root.transform, PrimitiveType.Sphere, "Smoke", Vector3.zero, Vector3.one * 0.3f, smokeMat);
+                fire = Part(root.transform, PrimitiveType.Sphere, "Fireball", Vector3.zero, Vector3.one * 0.2f, fireMat);
+            }
             foreach (var r in root.GetComponentsInChildren<Renderer>())
             {
                 r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
@@ -582,6 +651,7 @@ namespace CritterAR.EditorTools
             ex.fireball = fire.GetComponent<Renderer>();
             ex.smoke = smoke.GetComponent<Renderer>();
             ex.flash = light;
+            if (burst != null) ex.burst = burst.GetComponent<Renderer>();
 
             foreach (var t in root.GetComponentsInChildren<Transform>(true)) t.gameObject.layer = 2;
             var prefab = PrefabUtility.SaveAsPrefabAsset(root, PrefabDir + "/Explosion.prefab");
@@ -932,6 +1002,30 @@ namespace CritterAR.EditorTools
             return mat;
         }
 
+        /// <summary>Standard shader in Fade mode (alpha fades out like the particle shaders, but lit).</summary>
+        private static Material MatFade(string name, Color color, Color emission)
+        {
+            var mat = Mat(name, "Standard", color, 0.15f);
+            mat.SetFloat("_Mode", 2f);
+            mat.SetOverrideTag("RenderType", "Transparent");
+            mat.SetInt("_SrcBlend", (int)UnityEngine.Rendering.BlendMode.SrcAlpha);
+            mat.SetInt("_DstBlend", (int)UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha);
+            mat.SetInt("_ZWrite", 0);
+            mat.DisableKeyword("_ALPHATEST_ON");
+            mat.EnableKeyword("_ALPHABLEND_ON");
+            mat.DisableKeyword("_ALPHAPREMULTIPLY_ON");
+            mat.renderQueue = (int)UnityEngine.Rendering.RenderQueue.Transparent;
+            if (emission.maxColorComponent > 0f)
+            {
+                mat.EnableKeyword("_EMISSION");
+                mat.SetColor("_EmissionColor", emission);
+                mat.globalIlluminationFlags = MaterialGlobalIlluminationFlags.None;
+            }
+            else mat.DisableKeyword("_EMISSION");
+            EditorUtility.SetDirty(mat);
+            return mat;
+        }
+
         private static AudioClip Clip(string name)
         {
             var clip = AssetDatabase.LoadAssetAtPath<AudioClip>($"{Root}/Audio/{name}.wav");
@@ -983,10 +1077,22 @@ namespace CritterAR.EditorTools
             return true;
         }
 
+        /// <summary>Set by automation (e.g. Claude via MCP for Unity) to skip the blocking result dialogs.</summary>
+        public static bool Quiet;
+
+        /// <summary>Runs both setup steps without dialogs and returns what they logged.</summary>
+        public static string RunAllQuiet()
+        {
+            Quiet = true;
+            try { ConfigureProject(); BuildGameScene(); }
+            finally { Quiet = false; }
+            return "done";
+        }
+
         private static void Report(string title, string message)
         {
             Debug.Log($"[CritterAR] {title}\n{message}");
-            EditorUtility.DisplayDialog("CritterAR - " + title, message, "OK");
+            if (!Quiet) EditorUtility.DisplayDialog("CritterAR - " + title, message, "OK");
         }
     }
 }

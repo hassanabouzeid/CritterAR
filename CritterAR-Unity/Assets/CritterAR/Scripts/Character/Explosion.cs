@@ -9,13 +9,16 @@ namespace CritterAR.Character
     {
         public Renderer fireball;
         public Renderer smoke;
+        [Tooltip("Optional cartoon star burst: pops out first, spins and fades fast.")]
+        public Renderer burst;
         public Light flash;
         public float radius = 2.4f;
         public float force = 9f;
         public float duration = 0.9f;
 
-        private Material _fireMat, _smokeMat;
-        private Color _fireColor, _smokeColor;
+        private Material _fireMat, _smokeMat, _burstMat;
+        private Color _fireColor, _smokeColor, _burstColor;
+        private float _burstSpin;
         private float _t;
         private static readonly int TintId = Shader.PropertyToID("_TintColor");
         private static readonly int ColorId = Shader.PropertyToID("_Color");
@@ -25,6 +28,7 @@ namespace CritterAR.Character
         {
             if (fireball != null) { _fireMat = fireball.material; _fireColor = GetColor(_fireMat); }
             if (smoke != null) { _smokeMat = smoke.material; _smokeColor = GetColor(_smokeMat); }
+            if (burst != null) { _burstMat = burst.material; _burstColor = GetColor(_burstMat); _burstSpin = Random.Range(0f, 360f); }
 
             int n = Physics.OverlapSphereNonAlloc(transform.position, radius, Hits, ~0, QueryTriggerInteraction.Ignore);
             for (int i = 0; i < n; i++)
@@ -48,9 +52,20 @@ namespace CritterAR.Character
             }
             if (smoke != null)
             {
-                smoke.transform.localScale = Vector3.one * Mathf.Lerp(0.3f, radius * 1.3f, Mathf.Sqrt(k));
-                smoke.transform.localPosition = Vector3.up * k * 0.6f;
-                SetColor(_smokeMat, _smokeColor, Mathf.Sin(Mathf.Min(k * 1.4f, 1f) * Mathf.PI) * 0.8f);
+                // Smoke rolls in behind the fireball (from ~20% of the blast) and lingers.
+                float sk = Mathf.Clamp01((k - 0.2f) / 0.8f);
+                smoke.transform.localScale = Vector3.one * Mathf.Lerp(0.5f, radius * 1.25f, Mathf.Sqrt(sk));
+                smoke.transform.localPosition = Vector3.up * (0.15f + sk * 0.7f);
+                SetColor(_smokeMat, _smokeColor, Mathf.Sin(Mathf.Min(sk * 1.6f, 1f) * Mathf.PI) * 0.85f);
+                smoke.enabled = k > 0.18f;
+            }
+            if (burst != null)
+            {
+                float bk = Mathf.Clamp01(k * 3.5f);             // burst: over in the first ~0.25 s
+                burst.transform.localScale = Vector3.one * Mathf.Lerp(0.3f, radius * 1.5f, 1f - (1f - bk) * (1f - bk));
+                burst.transform.localRotation = Quaternion.Euler(0f, _burstSpin + bk * 60f, 0f);
+                SetColor(_burstMat, _burstColor, 1f - bk);
+                burst.enabled = bk < 1f;
             }
             if (flash != null) flash.intensity = Mathf.Lerp(6f, 0f, Mathf.Clamp01(k * 3f));
 
@@ -72,6 +87,7 @@ namespace CritterAR.Character
         {
             if (_fireMat != null) Destroy(_fireMat);
             if (_smokeMat != null) Destroy(_smokeMat);
+            if (_burstMat != null) Destroy(_burstMat);
         }
     }
 }
