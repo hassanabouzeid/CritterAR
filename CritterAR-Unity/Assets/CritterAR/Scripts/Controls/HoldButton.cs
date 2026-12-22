@@ -1,5 +1,7 @@
-// CritterAR - on-screen button that reports both "held" and "pressed this frame".
+// CritterAR - on-screen action button: reports "held" and "pressed", with tactile feedback.
+// Pressing shrinks the button slightly, brightens it, plays a click and a light haptic tap.
 
+using CritterAR.Game;
 using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.UI;
@@ -10,27 +12,25 @@ namespace CritterAR.Controls
     {
         [Tooltip("Toggle mode: each press flips IsHeld (used for Run).")]
         public bool toggle;
-        public Color normalColor = new(1f, 1f, 1f, 0.35f);
-        public Color activeColor = new(1f, 1f, 1f, 0.75f);
+        [Tooltip("Background image tinted on press / while toggled on.")]
+        public Image background;
+        public Color normalColor = Color.white;
+        public Color activeColor = new(1f, 0.85f, 0.6f, 1f);
+        [Range(0.7f, 1f)] public float pressedScale = 0.9f;
 
         public bool IsHeld { get; private set; }
         public bool WasPressedThisFrame => _pressedFrame == Time.frameCount;
 
         private int _pressedFrame = -1;
-        private Image _image;
+        private float _scale = 1f;
 
-        private void Awake()
-        {
-            _image = GetComponent<Image>();
-            Refresh();
-        }
+        private void Awake() => Refresh();
 
         public void OnPointerDown(PointerEventData e)
         {
-            // Pressed during the UI event phase; consumers read it in their Update this same frame
-            // or the next one, so remember the frame and also accept the following frame.
             _pressedFrame = Time.frameCount;
             IsHeld = toggle ? !IsHeld : true;
+            Feedback.Tap();
             Refresh();
         }
 
@@ -54,9 +54,23 @@ namespace CritterAR.Controls
             return true;
         }
 
+        private void Update()
+        {
+            float target = IsHeld && !toggle ? pressedScale : 1f;
+            _scale = Mathf.Lerp(_scale, target, Time.unscaledDeltaTime * 20f);
+            transform.localScale = Vector3.one * _scale;
+        }
+
+        private void OnDisable()
+        {
+            if (!toggle) IsHeld = false;
+            _scale = 1f;
+            transform.localScale = Vector3.one;
+        }
+
         private void Refresh()
         {
-            if (_image != null) _image.color = IsHeld ? activeColor : normalColor;
+            if (background != null) background.color = IsHeld ? activeColor : normalColor;
         }
     }
 }

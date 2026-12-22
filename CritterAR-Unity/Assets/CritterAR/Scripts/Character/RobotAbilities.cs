@@ -2,7 +2,7 @@
 //
 //  Belly-bump  (ATTACK on the ground): shoves physics props in front of the robot.
 //  Ground-pound (ATTACK in the air):   slams down; on landing, a shockwave pushes props away.
-//  Foam cannon (FIRE):                 bouncy foam pellets that ricochet off real surfaces.
+//  Rocket      (FIRE):                 a big rocket, nearly robot-sized, that explodes on whatever it hits.
 //  Shield      (SHIELD, hold):         bubble shield; the robot moves at half speed.
 //  Roll        (ROLL):                 a quick dash in the facing/moving direction.
 //
@@ -19,12 +19,12 @@ namespace CritterAR.Character
     [RequireComponent(typeof(CritterMotor))]
     public class RobotAbilities : MonoBehaviour
     {
-        [Header("Foam cannon")]
+        [Header("Rocket")]
         public Transform muzzle;
-        public FoamPellet pelletPrefab;
-        public float pelletSpeed = 11f;
-        public float fireCooldown = 0.22f;
-        public int maxPellets = 30;
+        public Rocket rocketPrefab;
+        public float fireCooldown = 1.1f;
+        [Tooltip("Recoil push backwards when firing on foot.")]
+        public float recoil = 1.6f;
 
         [Header("Belly-bump")]
         public float bumpRadius = 1.0f;
@@ -50,14 +50,17 @@ namespace CritterAR.Character
 
         public bool IsShielding { get; private set; }
         public bool IsPounding { get; private set; }
+        /// <summary>0 right after firing, 1 when the next rocket is ready (drives the cooldown ring).</summary>
+        public float FireReady01 => fireCooldown <= 0f ? 1f : Mathf.Clamp01(1f - (_nextFire - Time.time) / fireCooldown);
 
         public event Action BellyBumped;
         public event Action Pounded;
         public event Action Fired;
         public event Action Rolled;
+        public event Action ShieldRaised;
+        public event Action ShieldLowered;
 
         private CritterMotor _motor;
-        private readonly Queue<FoamPellet> _pellets = new();
         private float _nextFire, _nextBump, _nextRoll;
         private static readonly Collider[] Overlaps = new Collider[64];
 
@@ -71,7 +74,10 @@ namespace CritterAR.Character
         /// <summary>Called by ModeController every frame while the robot is on foot.</summary>
         public void Tick(InputFrame f)
         {
+            bool wasShielding = IsShielding;
             IsShielding = f.Shield && !_motor.IsClimbing;
+            if (IsShielding && !wasShielding) ShieldRaised?.Invoke();
+            if (!IsShielding && wasShielding) ShieldLowered?.Invoke();
             if (shieldVisual != null && shieldVisual.activeSelf != IsShielding) shieldVisual.SetActive(IsShielding);
             _motor.SpeedMultiplier = IsShielding ? shieldSpeedFactor : 1f;
 
@@ -80,7 +86,7 @@ namespace CritterAR.Character
                 if (!_motor.IsGrounded && !_motor.IsClimbing) StartPound();
                 else if (Time.time >= _nextBump) BellyBump();
             }
-            if (f.Fire) Fire();
+            if (f.Fire) Fire(null);
             if (f.Roll && _motor.IsGrounded && Time.time >= _nextRoll && !IsShielding) Roll(f.Move);
         }
 
@@ -93,22 +99,29 @@ namespace CritterAR.Character
             if (shieldVisual != null) shieldVisual.SetActive(false);
         }
 
-        public void Fire()
+        /// <summary>
+        /// Fires a rocket. On foot it leaves from in front of Bulkbot's chest; from the hover-tug,
+        /// pass the craft so it leaves from in front of the craft and inherits its speed.
+        /// </summary>
+        public void Fire(FlightMotor fromCraft)
         {
-            if (Time.time < _nextFire || pelletPrefab == null || muzzle == null) return;
+            if (Time.time < _nextFire || rocketPrefab == null) return;
             _nextFire = Time.time + fireCooldown;
 
-            var pellet = Instantiate(pelletPrefab, muzzle.position, muzzle.rotation);
-            var rb = pellet.GetComponent<Rigidbody>();
-            Vector3 carry = _motor.enabled ? _motor.Velocity : Vector3.zero;
-            rb.linearVelocity = muzzle.forward * pelletSpeed + new Vector3(carry.x, 0f, carry.z);
+            Transform from = fromCraft != null ? fromCraft.transform : transform;
+            Vector3 forward = Vector3.ProjectOnPlane(from.forward, Vector3.up).normalized;
+            // Start clear of our own collider: the rocket ignores characters, but keep it visible.
+            Vector3 start = fromCraft != null
+                ? from.position + Vector3.up * 0.55f + forward * 1.5f
+                : (muzzle != null ? muzzle.position : from.position + Vector3.up * 0.6f) + forward * 0.7f;
+            Vector3 dir = Quaternion.AngleAxis(-3f, Vector3.Cross(Vector3.up, forward)) * forward; // nose up 3 degrees
+            Vector3 inherit = fromCraft != null ? fromCraft.Velocity : Vector3.zero;
 
-            _pellets.Enqueue(pellet);
-            while (_pellets.Count > maxPellets)
-            {
-                var old = _pellets.Dequeue();
-                if (old != null) Destroy(old.gameObject);
-            }
+            var rocket = Instantiate(rocketPrefab, start, Quaternion.LookRotation(dir, Vector3.up));
+            rocket.Launch(dir, inherit);
+
+            if (fromCraft == null && _motor.enabled && _motor.IsGrounded)
+                _motor.Dash(-forward, recoil, 0.12f);
             Fired?.Invoke();
         }
 

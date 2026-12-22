@@ -41,6 +41,7 @@ namespace CritterAR.Game
             if (toysButton != null) toysButton.onClick.AddListener(SpawnToys);
             if (photoButton != null && screenshot != null) photoButton.onClick.AddListener(screenshot.Capture);
             if (screenshot != null) screenshot.Status += OnScreenshotStatus;
+            modes.ToggleRefused += reason => ShowToast(reason, 2f);
             if (playControls != null) playControls.SetActive(false);
         }
 

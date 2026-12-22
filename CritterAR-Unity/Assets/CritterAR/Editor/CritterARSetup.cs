@@ -34,6 +34,7 @@ namespace CritterAR.EditorTools
         private const string Root = "Assets/CritterAR";
         private const string MatDir = Root + "/Art/Materials";
         private const string PrefabDir = Root + "/Prefabs";
+        private const string UiDir = Root + "/Art/UI";
         private const string ScenePath = Root + "/Scenes/Game.unity";
 
         // ------------------------------------------------------------------ 1. Configure
@@ -56,9 +57,9 @@ namespace CritterAR.EditorTools
             PlayerSettings.allowedAutorotateToPortraitUpsideDown = false;
             PlayerSettings.allowedAutorotateToLandscapeLeft = true;
             PlayerSettings.allowedAutorotateToLandscapeRight = true;
-            PlayerSettings.bundleVersion = "0.2.0";
-            PlayerSettings.iOS.buildNumber = "2";
-            log.AppendLine($"Player: {BundleId} v0.2.0, iOS 15+, ARM64, portrait + landscape, automatic signing.");
+            PlayerSettings.bundleVersion = "0.4.0";
+            PlayerSettings.iOS.buildNumber = "4";
+            log.AppendLine($"Player: {BundleId} v0.4.0, iOS 15+, ARM64, portrait + landscape, automatic signing.");
 
             if (SetActiveInputHandlerBoth())
                 log.AppendLine("Input handling set to 'Both' (accept the restart prompt).");
@@ -128,12 +129,13 @@ namespace CritterAR.EditorTools
             botGlow.EnableKeyword("_EMISSION");
             botGlow.SetColor("_EmissionColor", new Color(0.45f, 0.9f, 1f) * 1.5f);
             var shieldMat = Mat("Bulkbot_Shield", "Sprites/Default", new Color(0.45f, 0.85f, 1f, 0.28f), 0f);
-            var foamMat = Mat("Foam_Pellet", "Standard", new Color(1f, 0.85f, 0.25f), 0.2f);
             var crateMat = Mat("Foam_Crate", "Standard", new Color(0.55f, 0.75f, 0.95f), 0.2f);
 
-            var pelletPrefab = BuildPelletPrefab(foamMat);
+            ImportUISprites();
+            var explosionPrefab = BuildExplosionPrefab();
+            var rocketPrefab = BuildRocketPrefab(botCream, botOrange, botDark, explosionPrefab);
             var cratePrefab = BuildCratePrefab(crateMat);
-            var creaturePrefab = BuildBulkbotSet(botOrange, botCream, botDark, botVisor, botGlow, shieldMat, pelletPrefab);
+            var creaturePrefab = BuildBulkbotSet(botOrange, botCream, botDark, botVisor, botGlow, shieldMat, rocketPrefab);
             var planePrefab = BuildPlanePrefab(planeMat);
             var meshPrefab = BuildMeshPrefab(meshMat);
 
@@ -217,6 +219,21 @@ namespace CritterAR.EditorTools
             modes.flightControls = h.flightControls;
             modes.boardButton = h.board;
             modes.boardLabel = h.boardLabel;
+            modes.boardIcon = h.boardIcon;
+            modes.boardSprite = h.boardSprite;
+            modes.landSprite = h.landSprite;
+            modes.boardGroup = h.boardGroup;
+            h.boardPulse.modes = modes;
+            foreach (var ring in h.cooldowns) ring.modes = modes;
+
+            var sfx = gameGo.AddComponent<SfxPlayer>();
+            sfx.modes = modes;
+            sfx.click = Clip("ui_click"); sfx.placed = Clip("placed");
+            sfx.jump = Clip("jump"); sfx.land = Clip("land"); sfx.bump = Clip("bump"); sfx.pound = Clip("pound");
+            sfx.roll = Clip("roll"); sfx.shieldOn = Clip("shield_on"); sfx.shieldOff = Clip("shield_off");
+            sfx.rocketLaunch = Clip("rocket_launch"); sfx.explosion = Clip("explosion");
+            sfx.craftBoard = Clip("craft_board"); sfx.craftLand = Clip("craft_land"); sfx.hoverLoop = Clip("hover_loop");
+            if (cam.GetComponent<AudioListener>() == null) cam.gameObject.AddComponent<AudioListener>();
 
             var toys = gameGo.AddComponent<ToySpawner>();
             toys.cratePrefab = cratePrefab;
@@ -314,7 +331,7 @@ namespace CritterAR.EditorTools
         /// Placeholder geometry from primitives until the Blender models are ready.
         /// </summary>
         private static GameObject BuildBulkbotSet(Material orange, Material cream, Material dark, Material visor,
-                                                  Material glow, Material shieldMat, GameObject pelletPrefab)
+                                                  Material glow, Material shieldMat, GameObject rocketPrefab)
         {
             var set = new GameObject("Bulkbot Set");
 
@@ -375,7 +392,7 @@ namespace CritterAR.EditorTools
 
             var abilities = robot.AddComponent<RobotAbilities>();
             abilities.muzzle = muzzle;
-            abilities.pelletPrefab = pelletPrefab.GetComponent<FoamPellet>();
+            abilities.rocketPrefab = rocketPrefab.GetComponent<Rocket>();
             abilities.shieldVisual = shield;
 
             // ---------------- Hover-tug: a stubby flying tub with four fans, parked to Bulkbot's right
@@ -424,18 +441,117 @@ namespace CritterAR.EditorTools
             return prefab;
         }
 
-        private static GameObject BuildPelletPrefab(Material mat)
+        /// <summary>
+        /// Bulkbot's rocket, "Barrel Buster" (design A): a fat cartoon barrel in Bulkbot's cream and orange
+        /// stripes, a dark riveted band, a big round orange dome nose, four chunky swept fins, a two-tone
+        /// cartoon flame and a smoke trail. About 1.1 units long; Bulkbot is 1.36 tall.
+        /// Built from primitives along +Z (forward). Explodes on the first solid thing it touches.
+        /// </summary>
+        private static GameObject BuildRocketPrefab(Material cream, Material orange, Material dark, GameObject explosionPrefab)
         {
-            var go = GameObject.CreatePrimitive(PrimitiveType.Sphere);
-            go.name = "Foam Pellet";
-            go.transform.localScale = Vector3.one * 0.16f;
-            go.GetComponent<Renderer>().sharedMaterial = mat;
-            var rb = go.AddComponent<Rigidbody>();
-            rb.mass = 0.05f;
-            go.AddComponent<FoamPellet>();
-            go.layer = 2; // the robot's probes ignore pellets
-            var prefab = PrefabUtility.SaveAsPrefabAsset(go, PrefabDir + "/Foam Pellet.prefab");
-            UnityEngine.Object.DestroyImmediate(go);
+            var flameMat = MatFx("Rocket_Flame", "Legacy Shaders/Particles/Additive", new Color(1f, 0.45f, 0.1f, 1f));
+            var coreMat = MatFx("Rocket_FlameCore", "Legacy Shaders/Particles/Additive", new Color(1f, 0.9f, 0.5f, 1f));
+            var trailMat = MatFx("Rocket_Trail", "Legacy Shaders/Particles/Alpha Blended", new Color(0.85f, 0.85f, 0.88f, 0.55f));
+            var rivetMat = Mat("Rocket_Rivet", "Standard", new Color(0.62f, 0.62f, 0.65f), 0.8f);
+
+            var root = new GameObject("Rocket");
+            var v = new GameObject("Visual").transform;
+            v.SetParent(root.transform, false);
+            var alongZ = Quaternion.Euler(90f, 0f, 0f); // cylinders are 2 units tall along Y
+
+            // Barrel: straight core + a squashed sphere that bulges out in the middle.
+            const float barrelZ = -0.06f, bulgeR = 0.26f, bulgeHalf = 0.33f;
+            Part(v, PrimitiveType.Cylinder, "Barrel", new Vector3(0f, 0f, barrelZ), new Vector3(0.44f, 0.3f, 0.44f), cream).localRotation = alongZ;
+            Part(v, PrimitiveType.Sphere, "Bulge", new Vector3(0f, 0f, barrelZ), new Vector3(bulgeR * 2f, bulgeR * 2f, bulgeHalf * 2f), cream);
+
+            // Two orange stripes hugging the bulge.
+            foreach (float dz in new[] { -0.13f, 0.1f })
+            {
+                float r = bulgeR * Mathf.Sqrt(1f - (dz / bulgeHalf) * (dz / bulgeHalf)) + 0.006f;
+                Part(v, PrimitiveType.Cylinder, "Stripe", new Vector3(0f, 0f, barrelZ + dz), new Vector3(r * 2f, 0.04f, r * 2f), orange)
+                    .localRotation = alongZ;
+            }
+
+            // Dark band with rivets, then the dome nose.
+            const float bandZ = 0.25f;
+            Part(v, PrimitiveType.Cylinder, "Band", new Vector3(0f, 0f, bandZ), new Vector3(0.5f, 0.025f, 0.5f), dark).localRotation = alongZ;
+            for (int i = 0; i < 8; i++)
+            {
+                var dir = Quaternion.Euler(0f, 0f, i * 45f) * Vector3.up;
+                Part(v, PrimitiveType.Sphere, "Rivet", dir * 0.25f + new Vector3(0f, 0f, bandZ), Vector3.one * 0.035f, rivetMat);
+            }
+            Part(v, PrimitiveType.Sphere, "Nose", new Vector3(0f, 0f, bandZ + 0.02f), new Vector3(0.46f, 0.46f, 0.56f), orange);
+
+            // Nozzle and four chunky fins swept back.
+            Part(v, PrimitiveType.Cylinder, "Nozzle", new Vector3(0f, 0f, -0.42f), new Vector3(0.26f, 0.06f, 0.26f), dark).localRotation = alongZ;
+            for (int i = 0; i < 4; i++)
+            {
+                var spin = Quaternion.Euler(0f, 0f, i * 90f + 45f);
+                var fin = Part(v, PrimitiveType.Cube, "Fin", spin * new Vector3(0f, 0.27f, -0.3f), new Vector3(0.06f, 0.22f, 0.2f), orange);
+                fin.localRotation = spin * Quaternion.Euler(-28f, 0f, 0f);
+            }
+
+            // Cartoon flame: orange outer, yellow core, plus a smoke trail.
+            var flame = new GameObject("Flame").transform;
+            flame.SetParent(root.transform, false);
+            flame.localPosition = new Vector3(0f, 0f, -0.46f);
+            Part(flame, PrimitiveType.Sphere, "Fire", new Vector3(0f, 0f, -0.2f), new Vector3(0.26f, 0.26f, 0.48f), flameMat);
+            Part(flame, PrimitiveType.Sphere, "Core", new Vector3(0f, 0f, -0.12f), new Vector3(0.15f, 0.15f, 0.28f), coreMat);
+            var trail = flame.gameObject.AddComponent<TrailRenderer>();
+            trail.sharedMaterial = trailMat;
+            trail.time = 0.5f;
+            trail.startWidth = 0.28f;
+            trail.endWidth = 0.04f;
+            trail.minVertexDistance = 0.05f;
+            trail.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            foreach (var r in flame.GetComponentsInChildren<Renderer>())
+            {
+                r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                r.receiveShadows = false;
+            }
+
+            var rocket = root.AddComponent<Rocket>();
+            rocket.explosionPrefab = explosionPrefab.GetComponent<Explosion>();
+            rocket.flame = flame;
+            rocket.radius = 0.24f; // fat body: sweep with a wider sphere
+
+            foreach (var t in root.GetComponentsInChildren<Transform>(true)) t.gameObject.layer = 2;
+            var prefab = PrefabUtility.SaveAsPrefabAsset(root, PrefabDir + "/Rocket.prefab");
+            UnityEngine.Object.DestroyImmediate(root);
+            return prefab;
+        }
+
+        /// <summary>Fireball + smoke puff + light flash; Explosion.cs animates it and pushes nearby props.</summary>
+        private static GameObject BuildExplosionPrefab()
+        {
+            var fireMat = MatFx("Explosion_Fire", "Legacy Shaders/Particles/Additive", new Color(1f, 0.55f, 0.15f, 1f));
+            var smokeMat = MatFx("Explosion_Smoke", "Legacy Shaders/Particles/Alpha Blended", new Color(0.35f, 0.33f, 0.32f, 0.8f));
+
+            var root = new GameObject("Explosion");
+            var smoke = Part(root.transform, PrimitiveType.Sphere, "Smoke", Vector3.zero, Vector3.one * 0.3f, smokeMat);
+            var fire = Part(root.transform, PrimitiveType.Sphere, "Fireball", Vector3.zero, Vector3.one * 0.2f, fireMat);
+            foreach (var r in root.GetComponentsInChildren<Renderer>())
+            {
+                r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                r.receiveShadows = false;
+            }
+
+            var lightGo = new GameObject("Flash");
+            lightGo.transform.SetParent(root.transform, false);
+            var light = lightGo.AddComponent<Light>();
+            light.type = LightType.Point;
+            light.color = new Color(1f, 0.65f, 0.3f);
+            light.range = 8f;
+            light.intensity = 6f;
+
+            var ex = root.AddComponent<Explosion>();
+            ex.fireball = fire.GetComponent<Renderer>();
+            ex.smoke = smoke.GetComponent<Renderer>();
+            ex.flash = light;
+
+            foreach (var t in root.GetComponentsInChildren<Transform>(true)) t.gameObject.layer = 2;
+            var prefab = PrefabUtility.SaveAsPrefabAsset(root, PrefabDir + "/Explosion.prefab");
+            UnityEngine.Object.DestroyImmediate(root);
             return prefab;
         }
 
@@ -493,9 +609,19 @@ namespace CritterAR.EditorTools
             public Button replace, scan, photo, refresh, toys, board;
             public VirtualJoystick joystick;
             public HoldButton jump, run, attack, fire, roll, shield, up, down, boost, flightFire;
-            public Image flash;
+            public Image flash, boardIcon;
+            public Sprite boardSprite, landSprite;
+            public CanvasGroup boardGroup;
+            public Pulse boardPulse;
+            public System.Collections.Generic.List<CooldownRing> cooldowns = new();
         }
 
+        // HUD design (v0.4)
+        //  * Round glass buttons with white line icons and a short label underneath; the main action of
+        //    each mode (JUMP / UP) is the big orange one. Thumb-sized, laid out in an arc on the right.
+        //  * Floating joystick: touch anywhere in the lower-left; it appears under the thumb.
+        //  * BOARD / LAND is a pill above the joystick; it breathes when usable and dims when not.
+        //  * Top bar: small icon buttons; hint text sits in a pill that fades out when empty.
         private static GameObject BuildUI(out Hud h)
         {
             h = new Hud();
@@ -518,28 +644,34 @@ namespace CritterAR.EditorTools
             var uiRoot = safeGo.transform;
 
             var font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
-            var knob = AssetDatabase.GetBuiltinExtraResource<Sprite>("UI/Skin/Knob.psd");
-            var rounded = AssetDatabase.GetBuiltinExtraResource<Sprite>("UI/Skin/UISprite.psd");
+            var glass = Spr("btn_glass");
+            var primary = Spr("btn_primary");
+            var cooldown = Spr("cooldown");
+            var pillGlass = Spr("pill_glass");
+            var pillPrimary = Spr("pill_primary");
 
-            // Hint text (top)
-            var hintGo = new GameObject("Hint", typeof(RectTransform), typeof(Text), typeof(Shadow));
-            hintGo.transform.SetParent(uiRoot, false);
-            var hr = (RectTransform)hintGo.transform;
-            hr.anchorMin = new Vector2(0f, 1f); hr.anchorMax = new Vector2(1f, 1f); hr.pivot = new Vector2(0.5f, 1f);
-            hr.anchoredPosition = new Vector2(0f, -220f); hr.sizeDelta = new Vector2(-120f, 200f);
-            h.hint = hintGo.GetComponent<Text>();
-            h.hint.font = font; h.hint.fontSize = 52; h.hint.alignment = TextAnchor.MiddleCenter; h.hint.color = Color.white;
-            h.hint.raycastTarget = false;
+            // ---- Hint pill (top centre, under the top bar)
+            var hintPill = MakeImage(uiRoot, "Hint", pillGlass, Color.white, new Vector2(0.5f, 1f), new Vector2(0f, -300f), new Vector2(920f, 120f));
+            var hintImg = hintPill.GetComponent<Image>();
+            hintImg.type = Image.Type.Sliced; hintImg.raycastTarget = false;
+            var hintGroup = hintPill.AddComponent<CanvasGroup>();
+            hintGroup.blocksRaycasts = false; hintGroup.interactable = false;
+            h.hint = AddLabel(hintPill.transform, "", font, 40, Vector2.zero, Vector2.zero);
+            ((RectTransform)h.hint.transform).offsetMin = new Vector2(40f, 0f);
+            ((RectTransform)h.hint.transform).offsetMax = new Vector2(-40f, 0f);
+            h.hint.fontStyle = FontStyle.Normal;
+            h.hint.horizontalOverflow = HorizontalWrapMode.Wrap;
+            var banner = hintPill.AddComponent<HintBanner>();
+            banner.text = h.hint; banner.group = hintGroup;
 
-            // Utility buttons: top-right column, Photo + Toys top-left
-            var size = new Vector2(280f, 100f);
-            h.replace = MakeButton(uiRoot, "Re-place", font, rounded, new Vector2(1f, 1f), new Vector2(-180f, -100f), size);
-            h.scan = MakeButton(uiRoot, "Scan", font, rounded, new Vector2(1f, 1f), new Vector2(-180f, -215f), size);
-            h.refresh = MakeButton(uiRoot, "Refresh", font, rounded, new Vector2(1f, 1f), new Vector2(-180f, -330f), size);
-            h.photo = MakeButton(uiRoot, "Photo", font, rounded, new Vector2(0f, 1f), new Vector2(180f, -100f), size);
-            h.toys = MakeButton(uiRoot, "Toys", font, rounded, new Vector2(0f, 1f), new Vector2(180f, -215f), size);
+            // ---- Top bar: small icon buttons
+            h.photo = MakeIconButton(uiRoot, "Photo", "icon_camera", glass, font, new Vector2(0f, 1f), new Vector2(110f, -110f));
+            h.toys = MakeIconButton(uiRoot, "Toys", "icon_crates", glass, font, new Vector2(0f, 1f), new Vector2(265f, -110f));
+            h.replace = MakeIconButton(uiRoot, "Re-place", "icon_place", glass, font, new Vector2(1f, 1f), new Vector2(-110f, -110f));
+            h.scan = MakeIconButton(uiRoot, "Scan", "icon_scan", glass, font, new Vector2(1f, 1f), new Vector2(-265f, -110f));
+            h.refresh = MakeIconButton(uiRoot, "Refresh", "icon_refresh", glass, font, new Vector2(1f, 1f), new Vector2(-420f, -110f));
 
-            // Flash overlay on its own canvas, so it still shows while the HUD is hidden for the capture.
+            // ---- Flash overlay on its own canvas, so it still shows while the HUD is hidden for the capture.
             var flashCanvasGo = new GameObject("Flash", typeof(Canvas));
             var flashCanvas = flashCanvasGo.GetComponent<Canvas>();
             flashCanvas.renderMode = RenderMode.ScreenSpaceOverlay;
@@ -553,43 +685,80 @@ namespace CritterAR.EditorTools
             h.flash.raycastTarget = false;
             flashGo.SetActive(false);
 
-            // Play controls (hidden until placed)
+            // ---- Play controls (hidden until placed)
             h.playControls = Stretch(uiRoot, "PlayControls");
             var play = h.playControls.transform;
 
-            // Joystick (bottom-left), shared by both modes
-            var bg = MakeImage(play, "Joystick", knob, new Color(1f, 1f, 1f, 0.25f),
-                               new Vector2(0f, 0f), new Vector2(300f, 380f), new Vector2(420f, 420f));
-            var handle = MakeImage(bg.transform, "Handle", knob, new Color(1f, 1f, 1f, 0.7f),
-                                   new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(180f, 180f));
-            handle.GetComponent<Image>().raycastTarget = false;
-            h.joystick = bg.AddComponent<VirtualJoystick>();
-            h.joystick.handle = (RectTransform)handle.transform;
+            // Floating joystick: invisible touch zone over the lower-left of the screen.
+            var zoneGo = new GameObject("Joystick Zone", typeof(RectTransform), typeof(Image));
+            zoneGo.transform.SetParent(play, false);
+            var zone = (RectTransform)zoneGo.transform;
+            zone.anchorMin = Vector2.zero; zone.anchorMax = new Vector2(0.45f, 0.6f);
+            zone.pivot = Vector2.zero; zone.offsetMin = Vector2.zero; zone.offsetMax = Vector2.zero;
+            zoneGo.GetComponent<Image>().color = new Color(0f, 0f, 0f, 0f); // catches touches, draws nothing
+            var bg = MakeImage(zone, "Base", Spr("joystick_base"), Color.white, Vector2.zero, new Vector2(250f, 360f), new Vector2(380f, 380f));
+            bg.GetComponent<Image>().raycastTarget = false;
+            var knob = MakeImage(bg.transform, "Knob", Spr("joystick_knob"), Color.white, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(170f, 170f));
+            knob.GetComponent<Image>().raycastTarget = false;
+            h.joystick = zoneGo.AddComponent<VirtualJoystick>();
+            h.joystick.background = (RectTransform)bg.transform;
+            h.joystick.handle = (RectTransform)knob.transform;
+            h.joystick.group = bg.AddComponent<CanvasGroup>();
+            h.joystick.group.blocksRaycasts = false;
 
-            // BOARD / LAND (bottom centre-ish, above the joystick)
-            h.board = MakeButton(play, "BOARD", font, rounded, new Vector2(0f, 0f), new Vector2(300f, 720f), new Vector2(300f, 110f));
-            h.boardLabel = h.board.GetComponentInChildren<Text>();
+            // BOARD / LAND pill above the joystick (left thumb).
+            var pill = MakeImage(play, "Board Button", pillPrimary, Color.white, Vector2.zero, new Vector2(250f, 650f), new Vector2(340f, 110f));
+            var pillImg = pill.GetComponent<Image>();
+            pillImg.type = Image.Type.Sliced;
+            h.boardSprite = Spr("icon_board");
+            h.landSprite = Spr("icon_land");
+            var icon = MakeImage(pill.transform, "Icon", h.boardSprite, Color.white, new Vector2(0f, 0.5f), new Vector2(72f, 0f), new Vector2(78f, 78f));
+            h.boardIcon = icon.GetComponent<Image>();
+            h.boardIcon.raycastTarget = false;
+            h.boardLabel = AddLabel(pill.transform, "BOARD", font, 44, Vector2.zero, Vector2.zero);
+            ((RectTransform)h.boardLabel.transform).offsetMin = new Vector2(110f, 0f);
+            h.boardLabel.alignment = TextAnchor.MiddleLeft;
+            h.board = pill.AddComponent<Button>();
+            h.board.targetGraphic = pillImg;
+            h.board.colors = PressColors();
+            pill.AddComponent<ButtonFeedback>();
+            h.boardGroup = pill.AddComponent<CanvasGroup>();
+            h.boardPulse = pill.AddComponent<Pulse>();
 
-            // Ground controls (bottom-right)
+            // Ground controls (bottom-right arc)
             h.groundControls = Stretch(play, "GroundControls");
             var g = h.groundControls.transform;
-            h.jump = MakeHoldButton(g, "JUMP", font, knob, new Vector2(-220f, 300f), 250f, false);
-            h.attack = MakeHoldButton(g, "BUMP", font, knob, new Vector2(-480f, 220f), 180f, false);
-            h.fire = MakeHoldButton(g, "FIRE", font, knob, new Vector2(-220f, 560f), 180f, false);
-            h.roll = MakeHoldButton(g, "ROLL", font, knob, new Vector2(-460f, 450f), 165f, false);
-            h.shield = MakeHoldButton(g, "SHIELD", font, knob, new Vector2(-220f, 780f), 165f, false);
-            h.run = MakeHoldButton(g, "RUN", font, knob, new Vector2(-460f, 670f), 150f, true);
+            h.jump = MakeAction(g, "JUMP", "icon_jump", primary, font, new Vector2(-190f, 300f), 230f, false, true);
+            h.attack = MakeAction(g, "BUMP", "icon_bump", glass, font, new Vector2(-440f, 230f), 165f, false, false);
+            h.fire = MakeAction(g, "ROCKET", "icon_rocket", glass, font, new Vector2(-200f, 560f), 175f, false, false);
+            h.cooldowns.Add(AddCooldown(h.fire.transform, cooldown));
+            h.roll = MakeAction(g, "ROLL", "icon_roll", glass, font, new Vector2(-430f, 460f), 150f, false, false);
+            h.shield = MakeAction(g, "SHIELD", "icon_shield", glass, font, new Vector2(-420f, 670f), 150f, false, false);
+            h.run = MakeAction(g, "RUN", "icon_run", glass, font, new Vector2(-195f, 790f), 140f, true, false);
 
             // Flight controls (bottom-right)
             h.flightControls = Stretch(play, "FlightControls");
             var fl = h.flightControls.transform;
-            h.up = MakeHoldButton(fl, "UP", font, knob, new Vector2(-220f, 540f), 210f, false);
-            h.down = MakeHoldButton(fl, "DOWN", font, knob, new Vector2(-220f, 290f), 210f, false);
-            h.boost = MakeHoldButton(fl, "BOOST", font, knob, new Vector2(-480f, 290f), 180f, false);
-            h.flightFire = MakeHoldButton(fl, "FIRE", font, knob, new Vector2(-480f, 540f), 180f, false);
+            h.up = MakeAction(fl, "UP", "icon_up", primary, font, new Vector2(-190f, 530f), 220f, false, true);
+            h.down = MakeAction(fl, "DOWN", "icon_down", glass, font, new Vector2(-190f, 280f), 190f, false, false);
+            h.boost = MakeAction(fl, "BOOST", "icon_boost", glass, font, new Vector2(-430f, 280f), 165f, false, false);
+            h.flightFire = MakeAction(fl, "ROCKET", "icon_rocket", glass, font, new Vector2(-430f, 530f), 175f, false, false);
+            h.cooldowns.Add(AddCooldown(h.flightFire.transform, cooldown));
             h.flightControls.SetActive(false);
 
             return canvasGo;
+        }
+
+        private static ColorBlock PressColors()
+        {
+            var c = ColorBlock.defaultColorBlock;
+            c.normalColor = Color.white;
+            c.highlightedColor = Color.white;
+            c.selectedColor = Color.white;
+            c.pressedColor = new Color(0.8f, 0.8f, 0.8f, 1f);
+            c.disabledColor = new Color(1f, 1f, 1f, 0.4f);
+            c.fadeDuration = 0.06f;
+            return c;
         }
 
         private static GameObject Stretch(Transform parent, string name)
@@ -614,32 +783,83 @@ namespace CritterAR.EditorTools
             return go;
         }
 
-        private static HoldButton MakeHoldButton(Transform parent, string label, Font font, Sprite sprite, Vector2 pos, float size, bool toggle)
+        /// <summary>Round action button: background disc, centred icon, label underneath.</summary>
+        private static HoldButton MakeAction(Transform parent, string label, string iconName, Sprite bgSprite, Font font,
+                                             Vector2 pos, float size, bool toggle, bool isPrimary)
         {
-            var go = MakeImage(parent, label + " Button", sprite, new Color(1f, 1f, 1f, 0.35f), new Vector2(1f, 0f), pos, new Vector2(size, size));
-            AddLabel(go.transform, label, font, Mathf.RoundToInt(size * 0.2f));
+            var go = MakeImage(parent, label + " Button", bgSprite, Color.white, new Vector2(1f, 0f), pos, new Vector2(size, size));
+            var icon = MakeImage(go.transform, "Icon", Spr(iconName), Color.white, new Vector2(0.5f, 0.5f), Vector2.zero, Vector2.one * size * 0.56f);
+            icon.GetComponent<Image>().raycastTarget = false;
+            var text = AddLabel(go.transform, label, font, Mathf.Clamp(Mathf.RoundToInt(size * 0.15f), 24, 32),
+                                new Vector2(0f, -size * 0.5f - 24f), new Vector2(size + 80f, 40f), true);
+            text.color = new Color(1f, 1f, 1f, 0.92f);
             var hb = go.AddComponent<HoldButton>();
             hb.toggle = toggle;
+            hb.background = go.GetComponent<Image>();
+            hb.normalColor = Color.white;
+            // Orange buttons darken when pressed; glass buttons warm up (and RUN stays warm while toggled on).
+            hb.activeColor = isPrimary ? new Color(0.82f, 0.82f, 0.82f, 1f) : new Color(1f, 0.72f, 0.42f, 1f);
             return hb;
         }
 
-        private static Button MakeButton(Transform parent, string label, Font font, Sprite sprite, Vector2 anchor, Vector2 pos, Vector2 size)
+        private static CooldownRing AddCooldown(Transform button, Sprite sprite)
         {
-            var go = MakeImage(parent, label + " Button", sprite, new Color(0f, 0f, 0f, 0.45f), anchor, pos, size);
-            go.GetComponent<Image>().type = Image.Type.Sliced;
-            AddLabel(go.transform, label, font, 44);
-            return go.AddComponent<Button>();
+            var go = new GameObject("Cooldown", typeof(RectTransform), typeof(Image));
+            go.transform.SetParent(button, false);
+            go.transform.SetSiblingIndex(0); // drawn over the background disc, under the icon
+            var rt = (RectTransform)go.transform;
+            rt.anchorMin = Vector2.zero; rt.anchorMax = Vector2.one; rt.offsetMin = Vector2.zero; rt.offsetMax = Vector2.zero;
+            go.GetComponent<Image>().sprite = sprite;
+            var ring = go.AddComponent<CooldownRing>();
+            go.GetComponent<Image>().fillAmount = 0f;
+            return ring;
         }
 
-        private static void AddLabel(Transform parent, string text, Font font, int fontSize)
+        /// <summary>Small top-bar icon button with a caption.</summary>
+        private static Button MakeIconButton(Transform parent, string label, string iconName, Sprite bgSprite, Font font,
+                                             Vector2 anchor, Vector2 pos)
+        {
+            const float size = 118f;
+            var go = MakeImage(parent, label + " Button", bgSprite, Color.white, anchor, pos, new Vector2(size, size));
+            var icon = MakeImage(go.transform, "Icon", Spr(iconName), Color.white, new Vector2(0.5f, 0.5f), Vector2.zero, Vector2.one * size * 0.56f);
+            icon.GetComponent<Image>().raycastTarget = false;
+            AddLabel(go.transform, label, font, 24, new Vector2(0f, -size * 0.5f - 20f), new Vector2(size + 60f, 34f), true);
+            var b = go.AddComponent<Button>();
+            b.targetGraphic = go.GetComponent<Image>();
+            b.colors = PressColors();
+            go.AddComponent<ButtonFeedback>();
+            return b;
+        }
+
+        /// <summary>
+        /// Adds a text label. With size zero it fills the parent; otherwise it is a box of that size,
+        /// centred at pos relative to the parent's centre (used for captions under buttons).
+        /// </summary>
+        private static Text AddLabel(Transform parent, string text, Font font, int fontSize, Vector2 pos, Vector2 size, bool shadow = false)
         {
             var go = new GameObject("Label", typeof(RectTransform), typeof(Text));
             go.transform.SetParent(parent, false);
             var rt = (RectTransform)go.transform;
-            rt.anchorMin = Vector2.zero; rt.anchorMax = Vector2.one; rt.offsetMin = Vector2.zero; rt.offsetMax = Vector2.zero;
+            if (size == Vector2.zero)
+            {
+                rt.anchorMin = Vector2.zero; rt.anchorMax = Vector2.one; rt.offsetMin = Vector2.zero; rt.offsetMax = Vector2.zero;
+            }
+            else
+            {
+                rt.anchorMin = rt.anchorMax = new Vector2(0.5f, 0.5f);
+                rt.anchoredPosition = pos; rt.sizeDelta = size;
+            }
             var t = go.GetComponent<Text>();
             t.text = text; t.font = font; t.fontSize = fontSize; t.fontStyle = FontStyle.Bold;
             t.alignment = TextAnchor.MiddleCenter; t.color = Color.white; t.raycastTarget = false;
+            t.horizontalOverflow = HorizontalWrapMode.Overflow;
+            if (shadow)
+            {
+                var sh = go.AddComponent<Shadow>();
+                sh.effectColor = new Color(0f, 0f, 0f, 0.6f);
+                sh.effectDistance = new Vector2(0f, -2f);
+            }
+            return t;
         }
 
         // ------------------------------------------------------------------ Helpers
@@ -658,6 +878,57 @@ namespace CritterAR.EditorTools
             if (mat.HasProperty("_Glossiness")) mat.SetFloat("_Glossiness", smoothness);
             EditorUtility.SetDirty(mat);
             return mat;
+        }
+
+        /// <summary>Effect material (flame, smoke) with a fallback if the legacy particle shaders are missing.</summary>
+        private static Material MatFx(string name, string shader, Color color)
+        {
+            var sh = Shader.Find(shader) ?? Shader.Find("Sprites/Default");
+            string path = $"{MatDir}/{name}.mat";
+            var mat = AssetDatabase.LoadAssetAtPath<Material>(path);
+            if (mat == null)
+            {
+                mat = new Material(sh);
+                AssetDatabase.CreateAsset(mat, path);
+            }
+            mat.shader = sh;
+            if (mat.HasProperty("_TintColor")) mat.SetColor("_TintColor", color);
+            if (mat.HasProperty("_Color")) mat.SetColor("_Color", color);
+            EditorUtility.SetDirty(mat);
+            return mat;
+        }
+
+        private static AudioClip Clip(string name)
+        {
+            var clip = AssetDatabase.LoadAssetAtPath<AudioClip>($"{Root}/Audio/{name}.wav");
+            if (clip == null) Debug.LogWarning($"[CritterAR] Missing sound {name}.wav");
+            return clip;
+        }
+
+        private static Sprite Spr(string name)
+        {
+            var sp = AssetDatabase.LoadAssetAtPath<Sprite>($"{UiDir}/{name}.png");
+            if (sp == null) Debug.LogWarning($"[CritterAR] Missing UI sprite {name}.png");
+            return sp;
+        }
+
+        /// <summary>Marks the generated HUD artwork as UI sprites (pills get 9-slice borders so they stretch cleanly).</summary>
+        private static void ImportUISprites()
+        {
+            foreach (var guid in AssetDatabase.FindAssets("t:Texture2D", new[] { UiDir }))
+            {
+                string path = AssetDatabase.GUIDToAssetPath(guid);
+                if (AssetImporter.GetAtPath(path) is not TextureImporter ti) continue;
+                bool pill = Path.GetFileName(path).StartsWith("pill_");
+                var border = pill ? new Vector4(90f, 0f, 90f, 0f) : Vector4.zero;
+                if (ti.textureType == TextureImporterType.Sprite && ti.spriteBorder == border && !ti.mipmapEnabled) continue;
+                ti.textureType = TextureImporterType.Sprite;
+                ti.spriteImportMode = SpriteImportMode.Single;
+                ti.alphaIsTransparency = true;
+                ti.mipmapEnabled = false;
+                ti.spriteBorder = border;
+                ti.SaveAndReimport();
+            }
         }
 
         private static T GetOrAdd<T>(GameObject go) where T : Component

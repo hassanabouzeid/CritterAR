@@ -37,9 +37,10 @@ namespace CritterAR.Character
         public float hoverBob = 0.05f;
 
         [Header("Landing")]
-        [Tooltip("The craft can land when ground is within this distance below it.")]
-        public float landReach = 2.5f;
-        public float landSpeed = 1.6f;
+        [Tooltip("The craft can land when ground is anywhere within this distance below it (60 = 7.5 m real).")]
+        public float landReach = 60f;
+        [Tooltip("Descent speed while auto-landing; it slows down close to the ground.")]
+        public float landSpeed = 6f;
         public LayerMask environmentMask = ~(1 << 2);
 
         public bool Active { get; private set; }
@@ -92,10 +93,14 @@ namespace CritterAR.Character
         {
             Active = false;
             _velocity = Vector3.zero;
-            float timeout = Time.time + 4f;
+            float height = CanLand(out Vector3 ground) ? Mathf.Max(0f, transform.position.y - ground.y) : 10f;
+            float timeout = Time.time + 1.5f + height / (landSpeed * 0.5f);
             while (Time.time < timeout)
             {
-                CollisionFlags flags = _cc.Move(Vector3.down * landSpeed * Time.deltaTime);
+                // Fast while high, gentle for the last metre-equivalent.
+                float remaining = CanLand(out ground) ? transform.position.y - ground.y : 10f;
+                float speed = Mathf.Lerp(landSpeed * 0.25f, landSpeed, Mathf.Clamp01(remaining / 4f));
+                CollisionFlags flags = _cc.Move(Vector3.down * speed * Time.deltaTime);
                 SetFans(0.6f);
                 if ((flags & CollisionFlags.Below) != 0) break;
                 yield return null;

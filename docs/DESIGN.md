@@ -51,26 +51,28 @@ Game: GameController (flow + HUD) ── CritterInputHub (joystick/buttons/gamep
 | Version | Scope |
 | --- | --- |
 | v0.1 | Scaffold (this): placement, physics, climbing, controls, placeholder creature |
-| v0.2 | Beta-test fixes: hidden scan overlay (no flicker), landscape, photo button, LiDAR density 1.0, ground tilt + bump feel, smoothed occlusion |
+| v0.2 | First device test; tune speeds, jump, climb; fix any tracking/occlusion issues |
 | v0.3 | Shadow catcher so Sprout casts shadows on real surfaces; light estimation |
 | v0.4 | Sprout modelled and rigged in Blender; animations (idle, walk, run, jump, climb, spin) |
 | v0.5 | Sound effects, haptics, particle puffs on land/climb |
 | v1.0 | Polish, TestFlight |
 | Later | Enemies, collectibles, goals; more creatures; Android; glasses |
 
-## v0.1 device test notes (21 Dec 2026)
-
-- Compiled and ran first time on iPhone 17 Pro.
-- Flicker and a green overlay: caused by the debug scan overlay (on by default) and by
-  `ARPlaneMeshVisualizer` re-enabling plane renderers on every tracking change. Fixed in v0.2.
-- Requests: landscape mode, screen capture, more sensitive ground (feel a carpet edge).
-- A door that was opened stayed solid: ARKit keeps vertical planes and its LiDAR mesh is tuned for static
-  scenes. v0.2 detects horizontal planes only and adds a Refresh button that rebuilds the LiDAR mesh.
-
 ## Open questions
-
-- Automatic refresh: detect when the creature is blocked by geometry the live depth no longer sees
-  (compare against the environment depth image) and clear just that mesh chunk.
 
 - Does the LiDAR mesh stay accurate enough at table-top scale for small ledges (books, cups)?
 - Should Sprout be able to grab vertical surfaces (wall-climb), or ledges only?
+
+## v0.4 — rockets, sound, new HUD
+
+- **LAND fixed.** It used to need ground within ~31 cm (real) below the hover-tug and silently did nothing
+  higher up. Now it works from up to ~7.5 m: the craft descends quickly, then slows for touchdown. When it
+  can't be used, the pill dims and tapping it explains why ("Fly over a surface to land").
+- **Rocket.** The foam pellet is replaced by a rocket ~1.1 units long (Bulkbot is 1.36). It launches slowly,
+  accelerates, and explodes on the first real surface (AR plane or LiDAR mesh) or prop it touches. The blast
+  throws crates around. 1.1 s reload, shown as a ring on the ROCKET button. Works on foot and from the craft.
+- **HUD.** Icon buttons with labels, an orange primary action per mode (JUMP / UP), press feedback, floating
+  joystick (touch anywhere lower-left), BOARD/LAND pill that breathes when usable, hint pill that hides
+  when empty, compact top bar.
+- **Sound + haptics.** 14 synthesised effects (tools/make_sfx.py) plus iPhone haptic taps; the hover-tug
+  hums, with pitch following its speed.

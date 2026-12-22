@@ -8,6 +8,7 @@
 //
 // Works with a character that has no craft (e.g. Sprout): it simply stays in ground mode.
 
+using System;
 using System.Collections;
 using CritterAR.Character;
 using CritterAR.Controls;
@@ -25,6 +26,10 @@ namespace CritterAR.Game
         public GameObject flightControls;
         public Button boardButton;
         public Text boardLabel;
+        public Image boardIcon;
+        public Sprite boardSprite;
+        public Sprite landSprite;
+        public CanvasGroup boardGroup;
         [Tooltip("How close the robot must be to the parked craft to board it (units).")]
         public float boardRange = 2.6f;
         public float hopDuration = 0.5f;
@@ -32,6 +37,15 @@ namespace CritterAR.Game
         public PlayMode Mode { get; private set; } = PlayMode.Ground;
         public CritterMotor Robot => _robot;
         public FlightMotor Craft => _craft;
+        public RobotAbilities Abilities => _abilities;
+        /// <summary>True when the BOARD/LAND button can be used right now.</summary>
+        public bool CanToggle { get; private set; }
+        /// <summary>Why BOARD/LAND is unavailable (for the hint banner), or null.</summary>
+        public string BlockedReason { get; private set; }
+
+        public event Action Boarded;
+        public event Action LandedCraft;
+        public event Action CharacterReady;
 
         private CritterMotor _robot;
         private CharacterController _robotCc;
@@ -79,6 +93,7 @@ namespace CritterAR.Game
             }
             Mode = PlayMode.Ground;
             RefreshControls();
+            CharacterReady?.Invoke();
         }
 
         private void Update()
@@ -94,22 +109,44 @@ namespace CritterAR.Game
                     break;
                 case PlayMode.Flight:
                     _craft.SetInput(f.Move, f.Up, f.Down, f.Boost);
-                    if (f.Fire && _abilities != null) _abilities.Fire(); // cannon works from the seat too
+                    if (f.Fire && _abilities != null) _abilities.Fire(_craft); // rockets from the craft too
                     break;
             }
 
-            if (boardButton != null)
-                boardButton.interactable = Mode == PlayMode.Ground ? CanBoard() : Mode == PlayMode.Flight && _craft.CanLand(out _);
+            UpdateBoardAvailability();
+        }
+
+        private void UpdateBoardAvailability()
+        {
+            BlockedReason = null;
+            if (Mode == PlayMode.Ground)
+            {
+                CanToggle = CanBoard();
+                if (!CanToggle && _craft != null) BlockedReason = "Walk Bulkbot to the hover-tug to board";
+            }
+            else if (Mode == PlayMode.Flight)
+            {
+                CanToggle = _craft.CanLand(out _);
+                if (!CanToggle) BlockedReason = "Fly over a surface to land";
+            }
+            else CanToggle = false;
+
+            // Always clickable, so a tap while unavailable can explain why (via BlockedReason).
+            if (boardGroup != null) boardGroup.alpha = CanToggle ? 1f : 0.5f;
         }
 
         private bool CanBoard() =>
             _craft != null && _robot.IsGrounded && !_robot.IsClimbing &&
             Vector3.Distance(_robot.transform.position, _craft.transform.position) <= boardRange;
 
+        /// <summary>Raised when BOARD/LAND is tapped but can't be used; the HUD shows the reason.</summary>
+        public event Action<string> ToggleRefused;
+
         public void ToggleBoard()
         {
             if (Mode == PlayMode.Ground && CanBoard()) StartCoroutine(BoardRoutine());
             else if (Mode == PlayMode.Flight && _craft.CanLand(out _)) StartCoroutine(LandRoutine());
+            else if (BlockedReason != null) ToggleRefused?.Invoke(BlockedReason);
         }
 
         private IEnumerator BoardRoutine()
@@ -139,6 +176,7 @@ namespace CritterAR.Game
             _craft.BeginFlight();
             Mode = PlayMode.Flight;
             RefreshControls();
+            Boarded?.Invoke();
         }
 
         private IEnumerator LandRoutine()
@@ -168,6 +206,7 @@ namespace CritterAR.Game
             _robot.Respawn(target); // re-enables the controller and clears velocity
             Mode = PlayMode.Ground;
             RefreshControls();
+            LandedCraft?.Invoke();
         }
 
         private void ExitCraftImmediately()
@@ -184,7 +223,9 @@ namespace CritterAR.Game
             if (groundControls != null) groundControls.SetActive(Mode == PlayMode.Ground);
             if (flightControls != null) flightControls.SetActive(Mode == PlayMode.Flight);
             if (boardButton != null) boardButton.gameObject.SetActive(_craft != null || _robot == null);
-            if (boardLabel != null) boardLabel.text = flying || Mode == PlayMode.Landing ? "LAND" : "BOARD";
+            bool landing = flying || Mode == PlayMode.Landing;
+            if (boardLabel != null) boardLabel.text = landing ? "LAND" : "BOARD";
+            if (boardIcon != null && boardSprite != null && landSprite != null) boardIcon.sprite = landing ? landSprite : boardSprite;
         }
     }
 }
