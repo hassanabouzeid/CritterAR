@@ -459,6 +459,19 @@ namespace CritterAR.EditorTools
             v.SetParent(root.transform, false);
             var alongZ = Quaternion.Euler(90f, 0f, 0f); // cylinders are 2 units tall along Y
 
+            // Preferred: the Blender model (Art/Blender/BarrelBuster.blend -> Art/Models/BarrelBuster.fbx).
+            var model = LoadRocketModel();
+            if (model != null)
+            {
+                var m = (GameObject)PrefabUtility.InstantiatePrefab(model);
+                PrefabUtility.UnpackPrefabInstance(m, PrefabUnpackMode.Completely, InteractionMode.AutomatedAction);
+                m.name = "BarrelBuster";
+                m.transform.SetParent(v, false);
+                m.transform.localRotation = Quaternion.Euler(0f, 180f, 0f); // FBX nose comes in along -Z; rockets fly along +Z
+            }
+            else
+            {
+
             // Barrel: straight core + a squashed sphere that bulges out in the middle.
             const float barrelZ = -0.06f, bulgeR = 0.26f, bulgeHalf = 0.33f;
             Part(v, PrimitiveType.Cylinder, "Barrel", new Vector3(0f, 0f, barrelZ), new Vector3(0.44f, 0.3f, 0.44f), cream).localRotation = alongZ;
@@ -490,6 +503,7 @@ namespace CritterAR.EditorTools
                 var fin = Part(v, PrimitiveType.Cube, "Fin", spin * new Vector3(0f, 0.27f, -0.3f), new Vector3(0.06f, 0.22f, 0.2f), orange);
                 fin.localRotation = spin * Quaternion.Euler(-28f, 0f, 0f);
             }
+            } // primitive fallback
 
             // Cartoon flame: orange outer, yellow core, plus a smoke trail.
             var flame = new GameObject("Flame").transform;
@@ -519,6 +533,26 @@ namespace CritterAR.EditorTools
             var prefab = PrefabUtility.SaveAsPrefabAsset(root, PrefabDir + "/Rocket.prefab");
             UnityEngine.Object.DestroyImmediate(root);
             return prefab;
+        }
+
+        private const string RocketModelPath = Root + "/Art/Models/BarrelBuster.fbx";
+
+        /// <summary>
+        /// Loads the Blender rocket if it exists, after making sure its importer is set up for a static prop
+        /// that reuses the project's Bulkbot materials (matched by name) instead of the copies in the FBX.
+        /// </summary>
+        private static GameObject LoadRocketModel()
+        {
+            if (AssetImporter.GetAtPath(RocketModelPath) is not ModelImporter mi) return null;
+            bool dirty = false;
+            if (mi.animationType != ModelImporterAnimationType.None) { mi.animationType = ModelImporterAnimationType.None; dirty = true; }
+            if (mi.importAnimation) { mi.importAnimation = false; dirty = true; }
+            if (mi.isReadable) { mi.isReadable = false; dirty = true; }
+            if (mi.materialImportMode != ModelImporterMaterialImportMode.ImportStandard) { mi.materialImportMode = ModelImporterMaterialImportMode.ImportStandard; dirty = true; }
+            if (dirty) mi.SaveAndReimport();
+            mi.SearchAndRemapMaterials(ModelImporterMaterialName.BasedOnMaterialName, ModelImporterMaterialSearch.Everywhere);
+            mi.SaveAndReimport();
+            return AssetDatabase.LoadAssetAtPath<GameObject>(RocketModelPath);
         }
 
         /// <summary>Fireball + smoke puff + light flash; Explosion.cs animates it and pushes nearby props.</summary>
