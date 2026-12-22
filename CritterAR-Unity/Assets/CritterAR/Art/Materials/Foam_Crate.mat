@@ -8,7 +8,7 @@ Material:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_Name: Foam_Crate
-  m_Shader: {fileID: 46, guid: 0000000000000000f000000000000000, type: 0}
+  m_Shader: {fileID: 4800000, guid: 6be7ee7f71e2c45cd842c5ddb8fe5bce, type: 3}
   m_Parent: {fileID: 0}
   m_ModifiedSerializedProperties: 0
   m_ValidKeywords: []
@@ -71,14 +71,22 @@ Material:
     - _Metallic: 0
     - _Mode: 0
     - _OcclusionStrength: 1
+    - _OutlineWidth: 2.4
     - _Parallax: 0.02
+    - _RampSmooth: 0.03
+    - _RampThreshold: 0.12
+    - _RimStrength: 0.2
+    - _ShadeStrength: 0.62
     - _SmoothnessTextureChannel: 0
+    - _SpecSize: 0.93
+    - _SpecStrength: 0.35
     - _SpecularHighlights: 1
     - _SrcBlend: 1
     - _UVSec: 0
     - _ZWrite: 1
     m_Colors:
-    - _Color: {r: 0.55, g: 0.75, b: 0.95, a: 1}
+    - _Color: {r: 0.98, g: 0.79, b: 0.13, a: 1}
     - _EmissionColor: {r: 0, g: 0, b: 0, a: 1}
+    - _OutlineColor: {r: 0.04, g: 0.04, b: 0.06, a: 1}
   m_BuildTextureStacks: []
   m_AllowLocking: 1

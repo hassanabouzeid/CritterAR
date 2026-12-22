@@ -14,7 +14,7 @@ namespace CritterAR.Game
 
         [Header("Clips")]
         public AudioClip click, placed, jump, land, bump, pound, roll, shieldOn, shieldOff;
-        public AudioClip rocketLaunch, explosion, craftBoard, craftLand, hoverLoop;
+        public AudioClip rocketLaunch, explosion, craftBoard, craftLand, hoverLoop, canopy, wings;
 
         [Range(0f, 1f)] public float masterVolume = 0.9f;
 
@@ -70,6 +70,13 @@ namespace CritterAR.Game
                 a.Fired += () => { Play(rocketLaunch); Feedback.Haptic(HapticStyle.Medium); };
                 a.ShieldRaised += () => Play(shieldOn, 0.7f);
                 a.ShieldLowered += () => Play(shieldOff, 0.6f);
+            }
+
+            var rig = modes.Craft != null ? modes.Craft.rig : null;
+            if (rig != null)
+            {
+                rig.CanopyMoved += open => Play(canopy, open ? 0.9f : 0.75f, open ? 1f : 0.9f);
+                rig.WingsMoved += retract => Play(wings, 0.7f, retract ? 1.05f : 0.95f);
             }
 
             if (modes.Craft != null && hoverLoop != null)

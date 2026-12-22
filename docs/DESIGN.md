@@ -76,3 +76,18 @@ Game: GameController (flow + HUD) ── CritterInputHub (joystick/buttons/gamep
   when empty, compact top bar.
 - **Sound + haptics.** 14 synthesised effects (tools/make_sfx.py) plus iPhone haptic taps; the hover-tug
   hums, with pitch following its speed.
+
+## v0.5 — Blender models
+Bulkbot, the rocket ("Barrel Buster") and a cartoon explosion (star burst, fireball, smoke) modelled in
+Blender (`Art/Blender/*.blend`, exported to `Assets/CritterAR/Art/Models`). The setup script uses the models
+and falls back to primitives if a file is missing.
+
+## v0.6 — retro palette, cartoon shader, hover ship
+- **Palette:** red, blue, white, yellow and black everywhere (characters, ship, rocket, crates, HUD), slightly
+  warm and softened like 1970s cel paint. Shared `Retro_*` materials; the Blender materials use the same names.
+- **Look:** `CritterAR/RetroToon` shader: two-tone cel shading, crisp highlight, soft rim, ink outline.
+- **Hover ship** replaces the fan tub: sleek anti-gravity hull with glowing pads, a hinged glass canopy and
+  futuristic crescent wings. `ShipRig` animates them:
+  - canopy opens when BOARD is tapped, closes once Bulkbot is in; opens again to let him out; closed when idle;
+  - wings slide into the hull while UP or DOWN is held, out otherwise.
+- New sounds: canopy (servo + hiss), wings (slide + clunk).

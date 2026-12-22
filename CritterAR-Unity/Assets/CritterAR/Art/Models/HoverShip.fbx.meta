@@ -1,5 +1,5 @@
 fileFormatVersion: 2
-guid: a1213b6e65d4940c98ca4b902d0c7d65
+guid: 638e1e6a08c534634badfb2ed09bf9c9
 ModelImporter:
   serializedVersion: 24300
   internalIDToNameTable: []
@@ -7,28 +7,43 @@ ModelImporter:
   - first:
       type: UnityEngine:Material
       assembly: UnityEngine.CoreModule
-      name: Bulkbot_Cream
-    second: {fileID: 2100000, guid: 0eba7be9af15247498b3ece34a2d2bc0, type: 2}
+      name: Retro_Black
+    second: {fileID: 2100000, guid: 50c2fe82aa3b644bca7ada74b37a08f7, type: 2}
   - first:
       type: UnityEngine:Material
       assembly: UnityEngine.CoreModule
-      name: Bulkbot_Dark
-    second: {fileID: 2100000, guid: a714330b58f2a4e919ea3975ea0f7a35, type: 2}
+      name: Retro_Blue
+    second: {fileID: 2100000, guid: d472dfaac53344994b87a2a531602967, type: 2}
   - first:
       type: UnityEngine:Material
       assembly: UnityEngine.CoreModule
-      name: Bulkbot_Glow
-    second: {fileID: 2100000, guid: c2ece870dacdf4c8dadac696805f726e, type: 2}
+      name: Retro_Glass
+    second: {fileID: 2100000, guid: 51c2f78e0ec7b43449587d8a3a4149bd, type: 2}
   - first:
       type: UnityEngine:Material
       assembly: UnityEngine.CoreModule
-      name: Bulkbot_Orange
-    second: {fileID: 2100000, guid: 2953f80c6ee794339ade678264dc653b, type: 2}
+      name: Retro_Glow
+    second: {fileID: 2100000, guid: 79ebea969d8fd4739b04011efd70fc6b, type: 2}
   - first:
       type: UnityEngine:Material
       assembly: UnityEngine.CoreModule
-      name: Rocket_Rivet
-    second: {fileID: 2100000, guid: 4b0f8c1a5c0134408b72669b61d198ab, type: 2}
+      name: Retro_HoverGlow
+    second: {fileID: 2100000, guid: 0994db6b274144e1d86f9e34ebafddfd, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Retro_Red
+    second: {fileID: 2100000, guid: 7c2c35cad22cb43428619b19682a1402, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Retro_White
+    second: {fileID: 2100000, guid: 5abf6bba518cf43c38098fc349705b31, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Retro_Yellow
+    second: {fileID: 2100000, guid: 377d379fefe19490793df5e8c45cf8c1, type: 2}
   materials:
     materialImportMode: 1
     materialName: 1

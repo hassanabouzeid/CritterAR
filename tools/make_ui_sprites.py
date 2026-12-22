@@ -22,8 +22,12 @@ OUT = sys.argv[1] if len(sys.argv) > 1 else os.path.join(
     os.path.dirname(__file__), "..", "CritterAR-Unity", "Assets", "CritterAR", "Art", "UI")
 os.makedirs(OUT, exist_ok=True)
 
-ORANGE_TOP = (0.98, 0.70, 0.36)
-ORANGE_BOTTOM = (0.89, 0.45, 0.15)
+# v0.6 retro palette: red primary buttons, navy glass, yellow rims (red/blue/white/yellow/black).
+ORANGE_TOP = (0.94, 0.32, 0.27)     # (kept name) primary = red gradient
+ORANGE_BOTTOM = (0.72, 0.09, 0.09)
+NAVY_TOP = (0.16, 0.27, 0.55)
+NAVY_BOTTOM = (0.05, 0.10, 0.27)
+YELLOW = (0.98, 0.79, 0.13)
 
 
 def surface(w=S, h=S):
@@ -42,12 +46,12 @@ def circle_glass():
     r = S / 2 - 6
     c.arc(S / 2, S / 2, r, 0, 2 * math.pi)
     g = cairo.LinearGradient(0, 0, 0, S)
-    g.add_color_stop_rgba(0, 0.16, 0.19, 0.26, 0.78)
-    g.add_color_stop_rgba(1, 0.06, 0.08, 0.12, 0.78)
+    g.add_color_stop_rgba(0, *NAVY_TOP, 0.82)
+    g.add_color_stop_rgba(1, *NAVY_BOTTOM, 0.82)
     c.set_source(g)
     c.fill_preserve()
-    c.set_line_width(5)
-    c.set_source_rgba(1, 1, 1, 0.28)
+    c.set_line_width(6)
+    c.set_source_rgba(*YELLOW, 0.75)
     c.stroke()
     # soft top highlight
     c.arc(S / 2, S / 2, r - 10, math.pi * 1.1, math.pi * 1.9)
@@ -100,12 +104,12 @@ def pill(name, primary):
         g.add_color_stop_rgb(0, *ORANGE_TOP)
         g.add_color_stop_rgb(1, *ORANGE_BOTTOM)
     else:
-        g.add_color_stop_rgba(0, 0.16, 0.19, 0.26, 0.82)
-        g.add_color_stop_rgba(1, 0.06, 0.08, 0.12, 0.82)
+        g.add_color_stop_rgba(0, *NAVY_TOP, 0.85)
+        g.add_color_stop_rgba(1, *NAVY_BOTTOM, 0.85)
     c.set_source(g)
     c.fill_preserve()
     c.set_line_width(5)
-    c.set_source_rgba(1, 1, 1, 0.5 if primary else 0.25)
+    c.set_source_rgba(*((1, 1, 1, 0.55) if primary else (*YELLOW, 0.7)))
     c.stroke()
     save(surf, name)
 

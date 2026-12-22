@@ -1,7 +1,7 @@
 # CritterAR — conventions for Claude
 
 - iOS first (iPhone 17 Pro with LiDAR); Android is a later target. Unity 6000.3.28f1, built-in render pipeline.
-- The character is an **original creature** (Sprout). Do not add, model or reference copyrighted
+- The characters are **original** (Bulkbot the robot, its hover ship; Sprout as a spare). Do not add, model or reference copyrighted
   characters (e.g. Pokémon). The creature is a swappable prefab.
 - Game content is authored at **game scale** (creature ≈ 1 unit tall, pivot at feet). The XR Origin is
   scaled by `WorldScale` (default ×8) to shrink it visually. Never tune physics in real metres.
@@ -11,3 +11,9 @@
 - Keep `Editor/RemoveLd64Flag.cs` until Unity ships an ARKit package without `-ld64` (Xcode 26).
 - Never commit `Builds/`, `Library/`, signing files or secrets.
 - Gameplay code takes input only through `CritterMotor.SetInput`; UI/touch code stays in `Scripts/Controls`.
+- Colours: the retro palette only (red, blue, white, yellow, black) via the shared `Retro_*` materials and the
+  `CritterAR/RetroToon` shader. Colour schemes can evoke classic anime; shapes and designs stay original.
+- Models: build in Blender with `Art/Blender/tools/cr_model.py` (Unity coordinates; `MIRROR_X = -1` because FBX
+  import mirrors X). Run `fix_inside_out()` before exporting (Blender draws both sides, Unity culls back faces).
+  Moving parts are top-level meshes found by name; the setup script makes the pivots (FBX empties import rotated).
+- Automation: `CritterARSetup.RunAllQuiet()` runs both setup steps without dialogs (used over MCP for Unity).

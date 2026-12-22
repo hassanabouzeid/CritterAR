@@ -57,9 +57,9 @@ namespace CritterAR.EditorTools
             PlayerSettings.allowedAutorotateToPortraitUpsideDown = false;
             PlayerSettings.allowedAutorotateToLandscapeLeft = true;
             PlayerSettings.allowedAutorotateToLandscapeRight = true;
-            PlayerSettings.bundleVersion = "0.5.0";
-            PlayerSettings.iOS.buildNumber = "5";
-            log.AppendLine($"Player: {BundleId} v0.5.0, iOS 15+, ARM64, portrait + landscape, automatic signing.");
+            PlayerSettings.bundleVersion = "0.6.0";
+            PlayerSettings.iOS.buildNumber = "6";
+            log.AppendLine($"Player: {BundleId} v0.6.0, iOS 15+, ARM64, portrait + landscape, automatic signing.");
 
             if (SetActiveInputHandlerBoth())
                 log.AppendLine("Input handling set to 'Both' (accept the restart prompt).");
@@ -121,15 +121,20 @@ namespace CritterAR.EditorTools
 
             BuildCreaturePrefab(mint, cream, leaf, eye, white, feet); // Sprout stays available as an alternative
 
-            var botOrange = Mat("Bulkbot_Orange", "Standard", new Color(0.96f, 0.55f, 0.18f), 0.45f);
-            var botCream = Mat("Bulkbot_Cream", "Standard", new Color(0.97f, 0.92f, 0.80f), 0.35f);
-            var botDark = Mat("Bulkbot_Dark", "Standard", new Color(0.22f, 0.23f, 0.26f), 0.5f);
-            var botVisor = Mat("Bulkbot_Visor", "Standard", new Color(0.08f, 0.22f, 0.27f), 0.95f);
-            var botGlow = Mat("Bulkbot_Glow", "Standard", new Color(0.55f, 0.95f, 1f), 0.9f);
-            botGlow.EnableKeyword("_EMISSION");
-            botGlow.SetColor("_EmissionColor", new Color(0.45f, 0.9f, 1f) * 1.5f);
-            var shieldMat = Mat("Bulkbot_Shield", "Sprites/Default", new Color(0.45f, 0.85f, 1f, 0.28f), 0f);
-            var crateMat = Mat("Foam_Crate", "Standard", new Color(0.55f, 0.75f, 0.95f), 0.2f);
+            // v0.6 retro palette: red, blue, white, yellow and black, drawn with the cartoon shader.
+            // Names match the Blender materials, so the FBX models remap onto these automatically.
+            var rBlue = MatToon("Retro_Blue", new Color(0.14f, 0.31f, 0.68f));
+            var rRed = MatToon("Retro_Red", new Color(0.83f, 0.14f, 0.13f));
+            var rWhite = MatToon("Retro_White", new Color(0.95f, 0.93f, 0.87f));
+            var rYellow = MatToon("Retro_Yellow", new Color(0.98f, 0.79f, 0.13f));
+            var rBlack = MatToon("Retro_Black", new Color(0.08f, 0.08f, 0.10f));
+            var rVisor = MatToon("Retro_Visor", new Color(0.04f, 0.05f, 0.09f), spec: 0.8f);
+            var rGlow = MatToon("Retro_Glow", new Color(1f, 0.86f, 0.30f), emission: new Color(1f, 0.78f, 0.2f) * 0.9f);
+            MatToon("Retro_HoverGlow", new Color(0.35f, 0.65f, 1f), emission: new Color(0.3f, 0.6f, 1f) * 1.1f);
+            MatFade("Retro_Glass", new Color(0.62f, 0.80f, 1f, 0.28f), Color.black).SetFloat("_Glossiness", 0.95f);
+            var shieldMat = Mat("Bulkbot_Shield", "Sprites/Default", new Color(0.30f, 0.55f, 1f, 0.26f), 0f);
+            var crateMat = MatToon("Foam_Crate", new Color(0.98f, 0.79f, 0.13f));
+            var botOrange = rBlue; var botCream = rWhite; var botDark = rBlack; var botVisor = rVisor; var botGlow = rGlow; // fallback primitives
 
             ImportUISprites();
             var explosionPrefab = BuildExplosionPrefab();
@@ -233,6 +238,7 @@ namespace CritterAR.EditorTools
             sfx.roll = Clip("roll"); sfx.shieldOn = Clip("shield_on"); sfx.shieldOff = Clip("shield_off");
             sfx.rocketLaunch = Clip("rocket_launch"); sfx.explosion = Clip("explosion");
             sfx.craftBoard = Clip("craft_board"); sfx.craftLand = Clip("craft_land"); sfx.hoverLoop = Clip("hover_loop");
+            sfx.canopy = Clip("canopy"); sfx.wings = Clip("wings");
             if (cam.GetComponent<AudioListener>() == null) cam.gameObject.AddComponent<AudioListener>();
 
             var toys = gameGo.AddComponent<ToySpawner>();
@@ -400,55 +406,42 @@ namespace CritterAR.EditorTools
             abilities.rocketPrefab = rocketPrefab.GetComponent<Rocket>();
             abilities.shieldVisual = shield;
 
-            // ---------------- Hover-tug: a stubby flying tub with four fans, parked to Bulkbot's right
-            var craft = new GameObject("Hover-tug");
+            // ---------------- Hover ship: sleek anti-gravity craft with a hinged canopy and retractable wings,
+            // parked to Bulkbot's right (clear of its extended wings).
+            var craft = new GameObject("Hover Ship");
             craft.transform.SetParent(set.transform, false);
-            craft.transform.localPosition = new Vector3(1.6f, 0f, 0f);
+            craft.transform.localPosition = new Vector3(2.9f, 0f, 0f);
             var cv = new GameObject("Visual").transform;
             cv.SetParent(craft.transform, false);
 
             var fans = new System.Collections.Generic.List<Spinner>();
-            var tugModel = LoadModel(HoverTugModelPath);
-            if (tugModel != null)
+            ShipRig rig = null;
+            var shipModel = LoadModel(HoverShipModelPath);
+            if (shipModel != null)
             {
-                var m = AttachModel(tugModel, cv, "Hover-tug Model", Quaternion.identity);
-                // Each rotor ("Fan_0".."Fan_3") gets an upright hub at its centre that the Spinner turns.
-                var rotors = new System.Collections.Generic.List<Transform>();
-                foreach (var t in m.GetComponentsInChildren<Transform>(true))
-                    if (t.name.StartsWith("Fan_")) rotors.Add(t);
-                foreach (var rotor in rotors)
-                {
-                    var hub = new GameObject("FanHub " + rotor.name).transform;
-                    hub.SetParent(cv, false);
-                    hub.position = rotor.position;
-                    hub.rotation = cv.rotation;
-                    rotor.SetParent(hub, true);
-                    fans.Add(hub.gameObject.AddComponent<Spinner>());
-                }
+                var m = AttachModel(shipModel, cv, "Hover Ship Model", Quaternion.identity);
+                rig = craft.AddComponent<ShipRig>();
+                // Pivots at the hinge / wing roots (same positions as in HoverShip.blend); parts found by name.
+                rig.canopyHinge = MakePivot(m.transform, n => n.StartsWith("Canopy"), cv, "Canopy Hinge", new Vector3(0f, 0.98f, -0.66f));
+                rig.leftWing = MakePivot(m.transform, n => n.StartsWith("Wing") && n.EndsWith("_L"), cv, "Wing Pivot L", new Vector3(-0.78f, 0.55f, -0.05f));
+                rig.rightWing = MakePivot(m.transform, n => n.StartsWith("Wing") && n.EndsWith("_R"), cv, "Wing Pivot R", new Vector3(0.78f, 0.55f, -0.05f));
+                // Glass: see-through, no shadow (Bulkbot is visible inside).
+                foreach (var r in m.GetComponentsInChildren<Renderer>(true))
+                    if (r.name.StartsWith("CanopyGlass")) { r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off; r.receiveShadows = false; }
             }
             else
             {
-            Part(cv, PrimitiveType.Sphere, "Tub", new Vector3(0f, 0.42f, 0f), new Vector3(1.5f, 0.6f, 1.2f), cream);
-            Part(cv, PrimitiveType.Cylinder, "Rim", new Vector3(0f, 0.62f, 0f), new Vector3(1.4f, 0.05f, 1.1f), orange);
-            foreach (var (x, z) in new[] { (-0.8f, 0.55f), (0.8f, 0.55f), (-0.8f, -0.55f), (0.8f, -0.55f) })
-            {
-                Part(cv, PrimitiveType.Cylinder, "FanRing", new Vector3(x, 0.55f, z), new Vector3(0.5f, 0.04f, 0.5f), dark);
-                var hub = new GameObject("Fan").transform;
-                hub.SetParent(cv, false);
-                hub.localPosition = new Vector3(x, 0.6f, z);
-                Part(hub, PrimitiveType.Cube, "Blade", Vector3.zero, new Vector3(0.44f, 0.02f, 0.07f), orange);
-                Part(hub, PrimitiveType.Cube, "Blade", Vector3.zero, new Vector3(0.07f, 0.02f, 0.44f), orange);
-                fans.Add(hub.gameObject.AddComponent<Spinner>());
+                Part(cv, PrimitiveType.Sphere, "Hull", new Vector3(0f, 0.55f, 0f), new Vector3(1.9f, 0.9f, 3.0f), cream);
+                Part(cv, PrimitiveType.Sphere, "Canopy", new Vector3(0f, 1.0f, 0.06f), new Vector3(1.3f, 1.2f, 1.5f), shieldMat);
             }
-            } // primitive fallback
             var seat = new GameObject("Seat").transform;
             seat.SetParent(cv, false);
-            seat.localPosition = new Vector3(0f, 0.35f, 0f);
+            seat.localPosition = new Vector3(0f, 0.12f, 0.05f);   // Bulkbot stands low inside: dome + visor show under the glass
 
             var ccc = craft.AddComponent<CharacterController>();
-            ccc.center = new Vector3(0f, 0.6f, 0f);
-            ccc.radius = 0.6f;
-            ccc.height = 1.2f;
+            ccc.center = new Vector3(0f, 1.0f, 0f);   // capsule covers hull + canopy (y 0.05 .. 1.95)
+            ccc.radius = 0.95f;
+            ccc.height = 1.9f;
             ccc.stepOffset = 0.1f;
             ccc.skinWidth = 0.04f;
             ccc.minMoveDistance = 0f;
@@ -457,7 +450,7 @@ namespace CritterAR.EditorTools
             flight.visual = cv;
             flight.seat = seat;
             flight.fans = fans.ToArray();
-            foreach (var f in fans) f.speedMultiplier = 0.15f; // idle while parked
+            flight.rig = rig;
 
             // Ignore Raycast layer: motor probes and AR taps must not hit the characters themselves.
             foreach (var t in set.GetComponentsInChildren<Transform>(true)) t.gameObject.layer = 2;
@@ -558,7 +551,24 @@ namespace CritterAR.EditorTools
         private const string RocketModelPath = Root + "/Art/Models/BarrelBuster.fbx";
 
         private const string BulkbotModelPath = Root + "/Art/Models/Bulkbot.fbx";
-        private const string HoverTugModelPath = Root + "/Art/Models/HoverTug.fbx";
+        private const string HoverShipModelPath = Root + "/Art/Models/HoverShip.fbx";
+
+        /// <summary>
+        /// Creates a pivot under `alignTo` at `localPos` (axes aligned with the ship) and moves every model part
+        /// whose name matches into it, keeping their world placement. Scripts then rotate / slide the pivot.
+        /// </summary>
+        private static Transform MakePivot(Transform modelRoot, System.Func<string, bool> match, Transform alignTo, string pivotName, Vector3 localPos)
+        {
+            var pivot = new GameObject(pivotName).transform;
+            pivot.SetParent(alignTo, false);
+            pivot.localPosition = localPos;
+            pivot.localRotation = Quaternion.identity;
+            var parts = new System.Collections.Generic.List<Transform>();
+            foreach (Transform t in modelRoot) if (match(t.name)) parts.Add(t);
+            foreach (var t in parts) t.SetParent(pivot, true);
+            if (parts.Count == 0) Debug.LogWarning($"[CritterAR] No model parts found for {pivotName}");
+            return pivot;
+        }
         private const string ExplosionModelPath = Root + "/Art/Models/Explosion.fbx";
 
         /// <summary>
@@ -998,6 +1008,25 @@ namespace CritterAR.EditorTools
             mat.shader = sh;
             if (mat.HasProperty("_TintColor")) mat.SetColor("_TintColor", color);
             if (mat.HasProperty("_Color")) mat.SetColor("_Color", color);
+            EditorUtility.SetDirty(mat);
+            return mat;
+        }
+
+        /// <summary>Retro cartoon material (CritterAR/RetroToon): flat two-tone shading + ink outline.</summary>
+        private static Material MatToon(string name, Color color, Color? emission = null, float spec = 0.35f)
+        {
+            var shader = Shader.Find("CritterAR/RetroToon");
+            if (shader == null) return Mat(name, "Standard", color, 0.3f);   // shader missing: plain lit fallback
+            string path = $"{MatDir}/{name}.mat";
+            var mat = AssetDatabase.LoadAssetAtPath<Material>(path);
+            if (mat == null) { mat = new Material(shader); AssetDatabase.CreateAsset(mat, path); }
+            mat.shader = shader;
+            mat.SetColor("_Color", color);
+            mat.SetColor("_EmissionColor", emission ?? Color.black);
+            mat.SetFloat("_SpecStrength", spec);
+            mat.SetFloat("_OutlineWidth", 2.4f);
+            mat.SetColor("_OutlineColor", new Color(0.04f, 0.04f, 0.06f, 1f));
+            mat.renderQueue = -1;
             EditorUtility.SetDirty(mat);
             return mat;
         }

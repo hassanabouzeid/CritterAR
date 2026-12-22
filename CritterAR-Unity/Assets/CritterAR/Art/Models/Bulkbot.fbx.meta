@@ -32,6 +32,41 @@ ModelImporter:
   - first:
       type: UnityEngine:Material
       assembly: UnityEngine.CoreModule
+      name: Retro_Black
+    second: {fileID: 2100000, guid: 50c2fe82aa3b644bca7ada74b37a08f7, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Retro_Blue
+    second: {fileID: 2100000, guid: d472dfaac53344994b87a2a531602967, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Retro_Glow
+    second: {fileID: 2100000, guid: 79ebea969d8fd4739b04011efd70fc6b, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Retro_Red
+    second: {fileID: 2100000, guid: 7c2c35cad22cb43428619b19682a1402, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Retro_Visor
+    second: {fileID: 2100000, guid: 6c516ef73a13e4848851634ddb3395ff, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Retro_White
+    second: {fileID: 2100000, guid: 5abf6bba518cf43c38098fc349705b31, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
+      name: Retro_Yellow
+    second: {fileID: 2100000, guid: 377d379fefe19490793df5e8c45cf8c1, type: 2}
+  - first:
+      type: UnityEngine:Material
+      assembly: UnityEngine.CoreModule
       name: Rocket_Rivet
     second: {fileID: 2100000, guid: 4b0f8c1a5c0134408b72669b61d198ab, type: 2}
   materials:

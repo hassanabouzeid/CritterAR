@@ -31,8 +31,12 @@ namespace CritterAR.Game
         public Sprite landSprite;
         public CanvasGroup boardGroup;
         [Tooltip("How close the robot must be to the parked craft to board it (units).")]
-        public float boardRange = 2.6f;
+        public float boardRange = 3.4f;
         public float hopDuration = 0.5f;
+        [Tooltip("How far beside the ship Bulkbot lands when getting out (clears the wings).")]
+        public float exitDistance = 2.7f;
+        [Tooltip("Where the ship parks beside Bulkbot when the set is placed (matches the prefab layout).")]
+        public float craftOffset = 2.9f;
 
         public PlayMode Mode { get; private set; } = PlayMode.Ground;
         public CritterMotor Robot => _robot;
@@ -87,8 +91,9 @@ namespace CritterAR.Game
                 {
                     var cc = _craft.GetComponent<CharacterController>();
                     cc.enabled = false;
-                    _craft.transform.SetPositionAndRotation(p + root.transform.right * 1.6f, root.transform.rotation);
+                    _craft.transform.SetPositionAndRotation(p + root.transform.right * craftOffset, root.transform.rotation);
                     cc.enabled = true;
+                    if (_craft.rig != null) _craft.rig.ResetState();
                 }
             }
             Mode = PlayMode.Ground;
@@ -158,6 +163,14 @@ namespace CritterAR.Game
             _robotCc.enabled = false;
             _robot.enabled = false;
 
+            // Canopy opens first, then Bulkbot hops in.
+            var rig = _craft.rig;
+            if (rig != null)
+            {
+                rig.SetCanopyOpen(true);
+                while (rig.CanopyAmount < 0.85f) yield return null;
+            }
+
             // Hop into the seat.
             Transform t = _robot.transform;
             Vector3 start = t.position;
@@ -172,6 +185,7 @@ namespace CritterAR.Game
             t.SetParent(_craft.seat, false);
             t.localPosition = Vector3.zero;
             t.localRotation = Quaternion.identity;
+            if (rig != null) rig.SetCanopyOpen(false);   // closes once he's in
 
             _craft.BeginFlight();
             Mode = PlayMode.Flight;
@@ -186,11 +200,18 @@ namespace CritterAR.Game
             _craft.SetInput(Vector3.zero, false, false, false);
             yield return _craft.AutoLand();
 
+            var rig = _craft.rig;
+            if (rig != null)
+            {
+                rig.SetCanopyOpen(true);
+                while (rig.CanopyAmount < 0.85f) yield return null;
+            }
+
             // Hop out to the side, onto the ground next to the craft.
             Transform t = _robot.transform;
             t.SetParent(null, true);
             Vector3 start = t.position;
-            Vector3 side = _craft.transform.right * 1.5f;
+            Vector3 side = _craft.transform.right * exitDistance;
             Vector3 target = _craft.transform.position + side;
             if (Physics.Raycast(target + Vector3.up * 2f, Vector3.down, out RaycastHit hit, 6f, _robot.environmentMask, QueryTriggerInteraction.Ignore))
                 target = hit.point;
@@ -204,6 +225,7 @@ namespace CritterAR.Game
 
             _robot.enabled = true;
             _robot.Respawn(target); // re-enables the controller and clears velocity
+            if (rig != null) rig.SetCanopyOpen(false);   // parked and idle: closed
             Mode = PlayMode.Ground;
             RefreshControls();
             LandedCraft?.Invoke();

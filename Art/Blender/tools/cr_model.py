@@ -38,15 +38,44 @@ def mat(name, rgb, rough=0.45, metal=0.0, emit=0.0, alpha=1.0):
     return m
 
 
+# Retro palette (v0.6): red, blue, white, yellow and black, slightly warm and softened like 1970s cel paint.
+RETRO = dict(
+    blue=(0.14, 0.31, 0.68),
+    red=(0.83, 0.14, 0.13),
+    white=(0.95, 0.93, 0.87),
+    yellow=(0.98, 0.79, 0.13),
+    black=(0.08, 0.08, 0.10),
+)
+
+
 def palette():
     return dict(
-        orange=mat("Bulkbot_Orange", (0.96, 0.55, 0.18), 0.4),
-        cream=mat("Bulkbot_Cream", (0.97, 0.92, 0.80), 0.5),
-        dark=mat("Bulkbot_Dark", (0.22, 0.23, 0.26), 0.45),
-        visor=mat("Bulkbot_Visor", (0.08, 0.22, 0.27), 0.08),
-        glow=mat("Bulkbot_Glow", (0.55, 0.95, 1.0), 0.3, emit=3.0),
-        rivet=mat("Rocket_Rivet", (0.70, 0.71, 0.74), 0.3, 0.8),
+        blue=mat("Retro_Blue", RETRO["blue"], 0.45),
+        red=mat("Retro_Red", RETRO["red"], 0.45),
+        white=mat("Retro_White", RETRO["white"], 0.5),
+        yellow=mat("Retro_Yellow", RETRO["yellow"], 0.4),
+        black=mat("Retro_Black", RETRO["black"], 0.45),
+        visor=mat("Retro_Visor", (0.04, 0.05, 0.09), 0.08),
+        glow=mat("Retro_Glow", (1.0, 0.86, 0.30), 0.3, emit=1.2),
+        hover=mat("Retro_HoverGlow", (0.35, 0.65, 1.0), 0.3, emit=2.0),
+        glass=mat("Retro_Glass", (0.55, 0.75, 1.0), 0.05, alpha=0.3),
     )
+
+
+def recolour(root, rules, default=None):
+    """rules: list of (name prefix, palette key). First matching prefix wins."""
+    P = palette()
+    miss = []
+    for o in [root] + list(root.children_recursive):
+        if o.type != 'MESH':
+            continue
+        key = next((k for pre, k in rules if o.name.startswith(pre)), default)
+        if key is None:
+            miss.append(o.name)
+            continue
+        o.data.materials.clear()
+        o.data.materials.append(P[key])
+    return miss
 
 
 def _link(ob, material, root=None, smooth=True):
@@ -176,8 +205,11 @@ def studio(floor_y=0.0):
     w.node_tree.nodes["Background"].inputs[0].default_value = (0.16, 0.17, 0.19, 1)
     w.node_tree.nodes["Background"].inputs[1].default_value = 0.6
     if "_Floor" not in bpy.data.objects:
-        bpy.ops.mesh.primitive_circle_add(vertices=64, radius=6, fill_type='NGON', location=(0, 0, floor_y - 0.001))
-        g = bpy.context.active_object; g.name = "_Floor"
+        fm = bpy.data.meshes.new("_Floor"); fb = bmesh.new()
+        bmesh.ops.create_circle(fb, cap_ends=True, segments=64, radius=6)
+        fb.to_mesh(fm); fb.free()
+        g = bpy.data.objects.new("_Floor", fm); bpy.context.scene.collection.objects.link(g)
+        g.location = (0, 0, floor_y - 0.001)
         gm = bpy.data.materials.get("_FloorMat") or bpy.data.materials.new("_FloorMat")
         gm.use_nodes = True
         gm.node_tree.nodes["Principled BSDF"].inputs["Base Color"].default_value = (0.13, 0.14, 0.16, 1)
@@ -258,3 +290,22 @@ def empty_at(name, unity_pos, parent=None):
     if parent is not None:
         parent_keep(e, parent)
     return e
+
+
+def fix_inside_out(root):
+    """Flip any closed mesh whose faces point inward (negative signed volume). Blender renders both sides,
+    so this never shows in Blender, but Unity culls back faces. Returns the names that were flipped."""
+    flipped = []
+    for o in [root] + list(root.children_recursive):
+        if o.type != 'MESH':
+            continue
+        bm = bmesh.new()
+        bm.from_mesh(o.data)
+        vol = bm.calc_volume(signed=True)
+        if vol < 0:
+            bmesh.ops.reverse_faces(bm, faces=bm.faces)
+            bm.to_mesh(o.data)
+            o.data.update()
+            flipped.append(o.name)
+        bm.free()
+    return flipped

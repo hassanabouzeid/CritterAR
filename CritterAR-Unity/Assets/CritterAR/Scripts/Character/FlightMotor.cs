@@ -1,6 +1,7 @@
-// CritterAR - the hover-tug: Bulkbot's flying craft.
+// CritterAR - the hover ship: Bulkbot's flying craft.
 //
-// A stubby tub with four tilting fans. Kinematic CharacterController with no gravity while flying,
+// A sleek anti-gravity ship (no fans: glowing hover pads) with a hinged canopy and retractable wings,
+// driven by ShipRig. Fans are still supported for the old placeholder craft. Kinematic CharacterController with no gravity while flying,
 // so it collides with the real room (AR planes + LiDAR mesh) and can't fly through furniture.
 // Bulkbot is heavy: climbing is slower than descending, and boost costs a little lift.
 // When parked (not Active) it rests on the surface it was placed on.
@@ -18,6 +19,8 @@ namespace CritterAR.Character
         [Tooltip("Where Bulkbot sits while flying.")]
         public Transform seat;
         public Spinner[] fans;
+        [Tooltip("Canopy + wings. Wings slide into the hull while UP or DOWN is held.")]
+        public ShipRig rig;
 
         [Header("Flight")]
         public float cruiseSpeed = 2.6f;
@@ -67,6 +70,7 @@ namespace CritterAR.Character
             _up = up;
             _down = down;
             _boost = boost;
+            if (rig != null) rig.SetWingsRetracted(Active && (up || down));
         }
 
         public void BeginFlight()
@@ -92,6 +96,7 @@ namespace CritterAR.Character
         public IEnumerator AutoLand()
         {
             Active = false;
+            if (rig != null) rig.SetWingsRetracted(false);
             _velocity = Vector3.zero;
             float height = CanLand(out Vector3 ground) ? Mathf.Max(0f, transform.position.y - ground.y) : 10f;
             float timeout = Time.time + 1.5f + height / (landSpeed * 0.5f);
@@ -165,6 +170,7 @@ namespace CritterAR.Character
 
         private void SetFans(float multiplier)
         {
+            if (fans == null) return;
             if (fans == null) return;
             foreach (var f in fans) if (f != null) f.speedMultiplier = multiplier;
         }
